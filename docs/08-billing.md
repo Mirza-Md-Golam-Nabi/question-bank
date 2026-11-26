@@ -184,7 +184,7 @@ Subscription তালিকার **"সাবস্ক্রিপশন দ�
 - **কোন Admin-রা:** Admin সেটিংসের "Admin-দের নোটিফিকেশন" অংশে প্রতিটা ধরনের জন্য বাছা যায় (`admin_notification_recipients`); কাউকে না বাছলে সব সক্রিয় Admin ও Super Admin।
 - **ভাষা:** প্রতিটা নোটিফিকেশন প্রাপকের প্যানেলের ভাষায় লেখা হয় (Admin ইংরেজি, Teacher/Student বাংলা — `UserRole::defaultLocale()`), কারণ লেখাটা সেভ হয়ে থাকে। লিংক path হিসেবে সেভ, তাই ডোমেইন বদলালেও চলে।
 - **সাথে সাথে পাঠানো** (`notifyNow`) — queue worker ছাড়াই পৌঁছায়।
-- বেল চার প্যানেলেই (`PanelDefaults`), প্রতি ৬০ সেকেন্ডে নতুনটা খোঁজে।
+- বেল চার প্যানেলেই (`PanelDefaults`), প্রতি ২ মিনিটে (১২০ সেকেন্ড) নতুনটা খোঁজে — হাজার হাজার খোলা পেজের প্রতিটা খোঁজাই একটা পুরো রিকোয়েস্ট, তাই এর বেশি ঘন ঘন না (`docs/15-performance.md`)।
 - কোড: পাঠানোর একমাত্র পথ `App\Services\BellNotifier` (`toUser()`, `toAdmins()`); কেনার লেখাগুলো `App\Services\PurchaseNotifications`; Admin-এর ধরনের তালিকা `App\Enums\AdminNotificationTopic` (নতুন ধরন = একটা case)। টেস্ট: `PurchaseNotificationsTest`।
 
 পেমেন্ট নেওয়ার অভিন্ন ধাপ (একসাথে একটাই অপেক্ষমাণ পেমেন্ট, wallet credit সাথে সাথে কাটা, bKash/Nagad-এর ঘর যাচাই, OTP) শুধু `SubscriptionPurchaseService::placeManual()`-এ — subscription কেনা ও প্রশ্নপত্রের অতিরিক্ত প্রতিষ্ঠানের নাম (`InstitutionNameService`) দুটোই এটা দিয়ে; ফর্মের ঘরগুলো `Support\ManualPaymentFields`। নামের পেমেন্ট (`payments.type = institution_name`) subscription-এর "পেইড গ্রাহক"/"প্রথম কেনা"-য় গোনা হয় না (`Payment::scopeForSubscriptions()`), refund-ও নেই।

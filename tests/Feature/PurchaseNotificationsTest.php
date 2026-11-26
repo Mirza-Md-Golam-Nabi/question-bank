@@ -36,9 +36,9 @@ beforeEach(function () {
     $this->bell = fn (User $user): array => $user->notifications()->latest()->get()->map(fn (DatabaseNotification $notification): string => $notification->data['title'])->all();
 });
 
-it('puts a notification bell in every panel, looked at once a minute', function (string $panel) {
+it('puts a notification bell in every panel, looked at every two minutes', function (string $panel) {
     expect(Filament::getPanel($panel)->hasDatabaseNotifications())->toBeTrue()
-        ->and(Filament::getPanel($panel)->getDatabaseNotificationsPollingInterval())->toBe('60s');
+        ->and(Filament::getPanel($panel)->getDatabaseNotificationsPollingInterval())->toBe('120s');
 })->with(['admin', 'teacher', 'staff', 'student']);
 
 it('tells every Admin of a purchase to check, and the buyer that it arrived — each in their own panel\'s language', function () {

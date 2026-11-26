@@ -107,6 +107,12 @@
                     {{ $this->finishLabel() }}
                 </x-filament::button>
 
+                @foreach ($this->reviewSideActions() as $sideAction)
+                    <x-filament::button color="gray" x-on:click="$wire.call('{{ $sideAction['method'] }}', ids())" x-bind:disabled="count() === 0" :icon="$sideAction['icon']">
+                        {{ $sideAction['label'] }}
+                    </x-filament::button>
+                @endforeach
+
                 <x-filament::button color="gray" wire:click="backToSelection" icon="heroicon-o-arrow-left">
                     {{ __('Select more questions') }}
                 </x-filament::button>

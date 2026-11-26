@@ -20,6 +20,7 @@
 | [12-school-link.md](12-school-link.md) | School একাউন্ট ও school management software-এর সংযোগ: approve, সই করা অনুরোধ, লিংক, স্কুলের পরীক্ষা, রেজাল্টে নম্বর, স্কুলের নিজের প্রশ্ন |
 | [13-app-and-offers.md](13-app-and-offers.md) | Install করা যায় এমন app (Next Fusion), অফার ও খবর, বেলে ও ফোনে push নোটিফিকেশন |
 | [14-guides.md](14-guides.md) | গাইড: "সাহায্য" পেজ, পেজের "কীভাবে করবেন?" বাটন, ড্যাশবোর্ডের "শুরু করুন" তালিকা, শুরুর গাইড |
+| [15-performance.md](15-performance.md) | Performance ও query রিভিউ: কী ভালো আছে, পাওয়া সমস্যা, যা ঠিক হয়েছে, পরে করার তালিকা |
 | [CHANGELOG.md](CHANGELOG.md) | তারিখ ধরে কী বদলেছে |
 
 ## অন্য ডকুমেন্টের সাথে সম্পর্ক

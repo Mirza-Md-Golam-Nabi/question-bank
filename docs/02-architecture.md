@@ -40,7 +40,7 @@ app/
 database/migrations, seeders, factories
 resources/
   css/                      app.css, question-display.css (qb-* ক্লাস), ckeditor-question-editor.css, filament/admin/theme.css
-  js/                       ckeditor-question-editor.js, katex-embeds.js, katex-embed-renderer.js, exam-timer.js
+  js/                       question-editor-loader.js, ckeditor-question-editor.js, katex-embeds.js, katex-embed-renderer.js, exam-timer.js
   views/                    components/ (শেয়ার করা blade), filament/ (প্যানেলের পেজ), guest পেজ
 routes/web.php              Google auth, Guest পরীক্ষা, referral লিংক, ভাষা
 routes/dev.php              DEV-LOGIN-BYPASS (শুধু local) — দেখুন DEV-LOGIN-BYPASS.md
@@ -154,7 +154,7 @@ Admin প্যানেলের resource `app/Filament/Resources/`-এ সর�
 
 ## Frontend-এর বান্ডেল
 
-- `ckeditor-question-editor.js` — Admin/Teacher/Staff প্যানেলে: পুরো CKEditor, সাথে `ckeditor-question-editor.css`।
+- `question-editor-loader.js` — Admin/Teacher/Staff/School প্যানেলের প্রতিটা পেজে: সূত্র রেন্ডার আর একটা ছোট `window.createQuestionCkEditor`, যেটা প্রথম এডিটর খোলার সময় dynamic `import()` দিয়ে `ckeditor-question-editor.js` (পুরো CKEditor, ~১.৫MB, সাথে তার CSS) নামায়। এডিটর ছাড়া পেজে CKEditor কখনো নামে না (`docs/15-performance.md`)।
 - `katex-embed-renderer.js` — Student প্যানেল, Guest পেজ ও প্রিন্টে: শুধু সূত্র রেন্ডার।
 - দুটোই `katex-embeds.js` ব্যবহার করে, যেটা পেজে থাকা `<span class="qb-katex-embed">latex</span>`-কে আঁকে এবং পেজ বদলালে আবার আঁকে।
 - `question-display.css`-এর `qb-*` ক্লাসগুলো `app.css` ও Filament theme দুই জায়গাতেই যায়, তাই Guest পেজ আর প্যানেলে প্রশ্ন একই রকম দেখায়।

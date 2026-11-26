@@ -11,13 +11,16 @@ use App\Filament\Support\Concerns\NotifiesValidationFailures;
 use App\Filament\Support\CurrentPanel;
 use App\Filament\Support\FutureDateTimePicker;
 use App\Filament\Support\NegativeMarkingFields;
+use App\Filament\Support\SaveToQuestionSetFields;
 use App\Filament\Support\SubjectColumn;
 use App\Filament\Support\TableActions;
 use App\Filament\Teacher\Pages\SelectQuestions;
 use App\Filament\Teacher\Resources\Exams\Pages\ExamResults;
 use App\Filament\Teacher\Resources\Exams\Pages\ListExams;
 use App\Models\Exam;
+use App\Models\QuestionSet;
 use App\Services\ExamRepeater;
+use App\Services\QuestionSetService;
 use App\Services\TeacherExamBuilder;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -182,6 +185,41 @@ class ExamsTable
             ->modalSubmitActionLabel(__('Create the new exam'))
             ->authorize('update')
             ->action(fn (Exam $record, array $data, ListExams $livewire, Action $action) => $livewire->takeAgain($record, $data, $action));
+    }
+
+    /**
+     * Keeps the exam's questions in a question set (CLAUDE.md rule 10.13),
+     * to build other exams from — each as its current version, if still
+     * usable. A Teacher's only; not a past paper's exam.
+     */
+    public static function saveToQuestionSetAction(): Action
+    {
+        return Action::make('saveToQuestionSet')
+            ->label(__('Save as a question set'))
+            ->icon('heroicon-o-bookmark')
+            ->color('gray')
+            ->visible(fn (Exam $record): bool => app(QuestionSetService::class)->canSaveFromExam($record, Auth::user()))
+            ->modalHeading(__('Save as a question set'))
+            ->modalDescription(__("Keep this exam's questions to build other exams from. A question since rejected, or edited and not approved again, is left out."))
+            ->fillForm(fn (Exam $record): array => ['name' => $record->title])
+            ->schema(SaveToQuestionSetFields::make(fn (Exam $record): ?int => $record->class_subject_id))
+            ->modalSubmitActionLabel(__('Save'))
+            ->authorize('update')
+            ->action(function (Exam $record, array $data, Action $action): void {
+                $set = self::rescueStaticallyWithNotification(fn (): QuestionSet => app(QuestionSetService::class)->saveFromExam(
+                    $record,
+                    Auth::user(),
+                    SaveToQuestionSetFields::setFrom($data),
+                    SaveToQuestionSetFields::nameFrom($data),
+                ), $action);
+
+                if ($set) {
+                    Notification::make()
+                        ->title(__('Saved to the question set ":name"', ['name' => $set->name]))
+                        ->success()
+                        ->send();
+                }
+            });
     }
 
     /**
@@ -479,6 +517,7 @@ class ExamsTable
                         ->authorize('update')
                         ->url(fn (Exam $record): string => SelectQuestions::getUrl(['exam' => $record->id])),
                     self::takeAgainAction()->grouped(),
+                    self::saveToQuestionSetAction(),
                     self::cancelExamAction()->grouped(),
                     DeleteAction::make(),
                 ])

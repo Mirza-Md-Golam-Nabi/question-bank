@@ -7,7 +7,6 @@ use App\Models\Exam;
 use App\Models\Question;
 use App\Models\User;
 use Carbon\CarbonInterface;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -54,7 +53,7 @@ class ExamRepeater
         }
 
         $onExam = $exam->questions()->get(['questions.id', 'questions.parent_id']);
-        $current = $this->currentVersions($onExam);
+        $current = Question::currentVersionIdsOf($onExam->map(fn (Question $question): int => $question->firstVersionId()));
         $usable = $this->builder
             ->selectableQuestions($teacher, $exam->classSubject, $current)
             ->modelKeys();
@@ -103,29 +102,5 @@ class ExamRepeater
         Log::info('Exam taken again', ['from_exam_id' => $exam->id, 'exam_id' => $repeated->id, 'by' => $teacher->id]);
 
         return $repeated;
-    }
-
-    /**
-     * The current version of each question, in the old exam's order — one
-     * query for all of them.
-     *
-     * @param  Collection<int, Question>  $onExam
-     * @return array<int, int>
-     */
-    private function currentVersions(Collection $onExam): array
-    {
-        $firstVersions = $onExam->map(fn (Question $question): int => $question->parent_id ?? $question->id)->unique()->values();
-
-        $latest = Question::query()
-            ->where('is_latest', true)
-            ->where(fn ($query) => $query->whereIn('id', $firstVersions)->orWhereIn('parent_id', $firstVersions))
-            ->get(['id', 'parent_id'])
-            ->keyBy(fn (Question $question): int => $question->parent_id ?? $question->id);
-
-        return $firstVersions
-            ->map(fn (int $firstVersion): ?int => $latest->get($firstVersion)?->id)
-            ->filter()
-            ->values()
-            ->all();
     }
 }

@@ -150,6 +150,10 @@ CQ-র চার অংশ: `question_id`, `part_type`, `part_order`, `part_text
 
 `exam_id`, `question_id`, `marks_override`, `order_index`; unique(exam, question)।
 
+### `question_sets` / `question_set_items`
+
+Teacher-এর প্রশ্নসেট (`QuestionSetService`, CLAUDE.md নিয়ম ১০.১৩)। সেট: `user_id`, `class_subject_id`, `name`; index(user, class_subject)। প্রশ্ন: `question_set_id`, `question_id` = প্রশ্নের **প্রথম সংস্করণ** (`parent_id ?? id`) — ব্যবহারের সময় সর্বশেষ ব্যবহারযোগ্য সংস্করণ বের করা হয়; unique(set, question)। সেট, user, শ্রেণি-বিষয় বা প্রশ্ন মুছলে সারিগুলোও মোছে।
+
 ### `exam_attempts`
 
 | কলাম | টীকা |

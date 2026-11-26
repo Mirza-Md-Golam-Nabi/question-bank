@@ -22,7 +22,7 @@ import 'ckeditor5/ckeditor5.css';
 import { MathfieldElement } from 'mathlive';
 import 'mathlive/fonts.css';
 import '../css/ckeditor-question-editor.css';
-import { installKatexEmbedRenderer, renderMathInto } from './katex-embeds';
+import { renderMathInto } from './katex-embeds';
 
 // Registering the <math-field> custom element also installs its default
 // virtual-keyboard sound effects, which try to fetch audio files from
@@ -230,7 +230,7 @@ class MathTex extends Plugin {
  * keeps this file framework-agnostic and lets the Blade template own exactly
  * how the value reaches Livewire.
  */
-window.createQuestionCkEditor = async function createQuestionCkEditor(element, { initialData = '', compact = false } = {}) {
+export async function createQuestionCkEditor(element, { initialData = '', compact = false } = {}) {
     // Compact mode (MCQ options): same plugin set — so pasted rich content
     // still upcasts cleanly — but a stripped-down toolbar, since a one-line
     // option has no real use for headings/lists/links and a full toolbar
@@ -265,9 +265,4 @@ window.createQuestionCkEditor = async function createQuestionCkEditor(element, {
     });
 
     return editor;
-};
-
-// Keeps the math in read-only question content (the live preview panel, the
-// question "View" modal, the question picker) rendered — the same shared
-// renderer the read-only bundle uses, so both behave identically.
-installKatexEmbedRenderer();
+}

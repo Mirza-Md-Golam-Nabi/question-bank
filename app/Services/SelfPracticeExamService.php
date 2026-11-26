@@ -85,7 +85,12 @@ class SelfPracticeExamService
             return new Collection;
         }
 
-        return $this->pool($classSubject)->whereIn('questions.id', $questionIds)->get();
+        // What the picker's final view shows of each one (chapter, topic,
+        // stimulus) is loaded here, once for all of them.
+        return $this->pool($classSubject)
+            ->whereIn('questions.id', $questionIds)
+            ->with(['chapter:id,name,order_index', 'topic:id,name', 'stimulus'])
+            ->get();
     }
 
     /**

@@ -212,7 +212,44 @@ class Question extends Model
      */
     public function isVersionOf(self $other): bool
     {
-        return ($this->parent_id ?? $this->id) === ($other->parent_id ?? $other->id);
+        return $this->firstVersionId() === $other->firstVersionId();
+    }
+
+    /**
+     * The id every version of this question shares: its first version's.
+     */
+    public function firstVersionId(): int
+    {
+        return $this->parent_id ?? $this->id;
+    }
+
+    /**
+     * The current version of each of the given questions (by first-version
+     * id), in the order given — one query for all of them. A question with
+     * no current version left (deleted) is left out.
+     *
+     * @param  iterable<int, int>  $firstVersionIds
+     * @return array<int, int>
+     */
+    public static function currentVersionIdsOf(iterable $firstVersionIds): array
+    {
+        $firstVersionIds = collect($firstVersionIds)->map(fn (mixed $id): int => (int) $id)->unique()->values();
+
+        if ($firstVersionIds->isEmpty()) {
+            return [];
+        }
+
+        $latest = self::query()
+            ->where('is_latest', true)
+            ->where(fn (Builder $query) => $query->whereIn('id', $firstVersionIds)->orWhereIn('parent_id', $firstVersionIds))
+            ->get(['id', 'parent_id'])
+            ->keyBy(fn (self $question): int => $question->firstVersionId());
+
+        return $firstVersionIds
+            ->map(fn (int $firstVersion): ?int => $latest->get($firstVersion)?->id)
+            ->filter()
+            ->values()
+            ->all();
     }
 
     /**
@@ -509,7 +546,10 @@ class Question extends Model
             return;
         }
 
-        $subjectId = $this->chapter->classSubject->subject_id;
+        // One query for the subject, not chapter then class-subject.
+        $subjectId = ClassSubject::query()
+            ->whereKey(Chapter::query()->whereKey($this->chapter_id)->select('class_subject_id'))
+            ->value('subject_id');
         $amount = QuestionRate::rateFor($subjectId);
 
         $this->staffEarnings()->create([

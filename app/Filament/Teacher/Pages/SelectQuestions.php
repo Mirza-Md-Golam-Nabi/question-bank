@@ -5,19 +5,24 @@ namespace App\Filament\Teacher\Pages;
 use App\Enums\ExamDeliveryMode;
 use App\Enums\ExamType;
 use App\Enums\QuestionType;
+use App\Filament\Support\Concerns\NotifiesValidationFailures;
 use App\Filament\Support\CurrentPanel;
 use App\Filament\Support\FutureDateTimePicker;
 use App\Filament\Support\NavigationGroup;
 use App\Filament\Support\NegativeMarkingFields;
 use App\Filament\Support\Pages\QuestionPickerPage;
+use App\Filament\Support\SaveToQuestionSetFields;
 use App\Filament\Teacher\Resources\Exams\ExamResource;
 use App\Models\ClassSubject;
 use App\Models\Exam;
 use App\Models\Question;
+use App\Models\QuestionSet;
+use App\Services\QuestionSetService;
 use App\Services\SubscriptionLimitService;
 use App\Services\TeacherExamBuilder;
 use App\Services\TeacherQuestionStats;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\ToggleButtons;
@@ -39,10 +44,14 @@ use Livewire\Attributes\Locked;
  * picker: the approved pool and the teacher's own pending questions, of
  * the classes and subjects their plans reach, for an exam taken online,
  * printed, or both — saved as an exam, where TeacherExamBuilder
- * re-validates everything. Also opens an existing exam to edit (`?exam=`).
+ * re-validates everything. Also opens an existing exam to edit (`?exam=`),
+ * or starts from one of the teacher's question sets (`?set=`, CLAUDE.md
+ * rule 10.13) — and saves what is picked to a question set.
  */
 class SelectQuestions extends QuestionPickerPage
 {
+    use NotifiesValidationFailures;
+
     protected static string|\BackedEnum|null $navigationIcon = Heroicon::OutlinedCheckCircle;
 
     protected static string|\UnitEnum|null $navigationGroup = NavigationGroup::QuestionBank;
@@ -61,12 +70,21 @@ class SelectQuestions extends QuestionPickerPage
     #[Locked]
     public ?int $editingExamId = null;
 
+    /**
+     * Set when the page was opened to build an exam from one of the
+     * teacher's question sets (`?set=`). Locked, like the exam's id.
+     */
+    #[Locked]
+    public ?int $fromSetId = null;
+
     public function mount(): void
     {
         parent::mount();
 
         if (filled($examId = request()->query('exam'))) {
             $this->startEditing($examId);
+        } elseif (filled($setId = request()->query('set'))) {
+            $this->startFromSet($setId);
         }
     }
 
@@ -111,6 +129,49 @@ class SelectQuestions extends QuestionPickerPage
         }
     }
 
+    /**
+     * Opens one of the teacher's question sets in the picker: its class and
+     * subject become the filters, and what is usable from it now the
+     * starting selection, on the final view — the teacher removes what
+     * this exam doesn't need, or goes back to add more.
+     */
+    private function startFromSet(int|string $setId): void
+    {
+        if (! $this->keepsQuestionSets()) {
+            return;
+        }
+
+        $set = QuestionSet::query()->where('user_id', Auth::id())->with('classSubject')->findOrFail($setId);
+        $questions = app(QuestionSetService::class)->usableQuestions($set, Auth::user());
+        $hasCq = $questions->contains(fn (Question $question): bool => $question->question_type === QuestionType::Cq);
+
+        $this->fromSetId = $set->id;
+        $this->data = [
+            ...$this->data ?? [],
+            // A set with CQ is for a printed paper as well; the teacher can
+            // still change how the exam is taken.
+            'exam_mode' => ($hasCq ? ExamDeliveryMode::Both : ExamDeliveryMode::Online)->value,
+            'academic_class_id' => $set->classSubject->academic_class_id,
+            'class_subject_id' => $set->class_subject_id,
+            'question_type' => $hasCq ? self::TYPE_BOTH : self::TYPE_MCQ,
+            'question_set_id' => $set->id,
+        ];
+
+        $this->reviewIds = $questions->modelKeys();
+
+        if ($this->reviewIds !== []) {
+            $this->step = self::STEP_REVIEW;
+        }
+    }
+
+    #[Computed]
+    public function fromSet(): ?QuestionSet
+    {
+        return $this->fromSetId
+            ? QuestionSet::query()->where('user_id', Auth::id())->find($this->fromSetId)
+            : null;
+    }
+
     #[Computed]
     public function editingExam(): ?Exam
     {
@@ -121,30 +182,30 @@ class SelectQuestions extends QuestionPickerPage
 
     public function getTitle(): string|Htmlable
     {
-        return $this->editingExam
-            ? __('Edit exam').' — '.$this->editingExam->title
+        if ($this->editingExam) {
+            return __('Edit exam').' — '.$this->editingExam->title;
+        }
+
+        return $this->fromSet
+            ? __('Build an exam from a question set').' — '.$this->fromSet->name
             : parent::getTitle();
     }
 
     /**
-     * The selection the browser starts from when editing: the exam's
-     * current questions, in the same compact shape the browser keeps
-     * (id => chapter, type, marks), plus targets matching what is there.
-     * Null when building a new exam.
+     * The selection the browser starts from when editing an exam or
+     * building one from a question set: its questions, in the same compact
+     * shape the browser keeps (id => chapter, type, marks), plus targets
+     * matching what is there. Null when building a new exam from scratch.
      *
      * @return array<string, mixed>|null
      */
     public function initialSelection(): ?array
     {
-        if (! $this->editingExam) {
+        $questions = $this->initialQuestions();
+
+        if (! $questions) {
             return null;
         }
-
-        // Only what the browser keeps per question — not each question's
-        // text and options, which this summary never reads.
-        $questions = $this->editingExam->questions()
-            ->with('chapter:id,name')
-            ->get(['questions.id', 'questions.chapter_id', 'questions.question_type', 'questions.marks']);
 
         return [
             'items' => $questions->mapWithKeys(fn (Question $question) => [$question->id => [
@@ -163,12 +224,44 @@ class SelectQuestions extends QuestionPickerPage
     }
 
     /**
-     * Editing an exam gets a key of its own, so it never disturbs (or is
-     * disturbed by) a new exam the teacher is in the middle of building.
+     * The questions the selection starts from — the exam's being edited
+     * (only what the browser keeps of each, not their text), or what is
+     * usable from the question set now.
+     *
+     * @return Collection<int, Question>|null
+     */
+    private function initialQuestions(): ?Collection
+    {
+        if ($this->editingExam) {
+            return $this->editingExam->questions()
+                ->with('chapter:id,name')
+                ->get(['questions.id', 'questions.chapter_id', 'questions.question_type', 'questions.marks']);
+        }
+
+        if ($this->fromSet) {
+            $questions = app(QuestionSetService::class)->usableQuestions($this->fromSet, Auth::user());
+
+            // An online exam has no CQ (as the final view would drop them).
+            return $this->deliveryMode()->allowsCq()
+                ? $questions
+                : $questions->reject(fn (Question $question): bool => $question->question_type === QuestionType::Cq)->values();
+        }
+
+        return null;
+    }
+
+    /**
+     * Editing an exam, or building one from a question set, gets a key of
+     * its own, so it never disturbs (or is disturbed by) a new exam the
+     * teacher is in the middle of building.
      */
     public function selectionStorageKey(): string
     {
-        return parent::selectionStorageKey().($this->editingExamId ? ':exam:'.$this->editingExamId : '');
+        return parent::selectionStorageKey().match (true) {
+            $this->editingExamId !== null => ':exam:'.$this->editingExamId,
+            $this->fromSetId !== null => ':set:'.$this->fromSetId,
+            default => '',
+        };
     }
 
     protected function selectionStoragePrefix(): string
@@ -216,6 +309,15 @@ class SelectQuestions extends QuestionPickerPage
                         }
                     }),
 
+                // Only the questions of one of the teacher's sets of this
+                // subject — to pick some of them, or some at random.
+                Select::make('question_set_id')
+                    ->label(__('Only from my question set'))
+                    ->placeholder(__('All questions'))
+                    ->options(fn (Get $get): array => QuestionSet::optionsFor(Auth::user(), $get('class_subject_id')))
+                    ->visible(fn (Get $get): bool => $this->keepsQuestionSets() && QuestionSet::optionsFor(Auth::user(), $get('class_subject_id')) !== [])
+                    ->live(),
+
                 Toggle::make('most_missed_only')
                     ->label(__('Only the questions my students get wrong'))
                     ->helperText(__('From all your exams, the most-missed first — to set them again.'))
@@ -262,9 +364,94 @@ class SelectQuestions extends QuestionPickerPage
     {
         $stats = app(TeacherQuestionStats::class);
 
+        $set = $this->questionSetFilter;
+
         return $stats->addTo(Question::query(), Auth::user())
             ->usableInExamBy(Auth::user())
+            ->when($set, fn (Builder $query) => $query->whereIn('questions.id', Question::currentVersionIdsOf($set->firstVersions()->pluck('questions.id'))))
             ->when($this->showsMostMissedOnly(), fn (Builder $query) => $stats->mostMissedFirst($query));
+    }
+
+    /**
+     * The teacher's own question set the list is narrowed to — only one of
+     * the subject being browsed.
+     */
+    #[Computed]
+    public function questionSetFilter(): ?QuestionSet
+    {
+        $setId = $this->data['question_set_id'] ?? null;
+
+        if (blank($setId) || ! $this->keepsQuestionSets()) {
+            return null;
+        }
+
+        return QuestionSet::query()
+            ->where('user_id', Auth::id())
+            ->where('class_subject_id', $this->data['class_subject_id'] ?? null)
+            ->find($setId);
+    }
+
+    /**
+     * Whether the user keeps question sets — a Teacher, not a School using
+     * this same page (CLAUDE.md rule 10.13).
+     */
+    public function keepsQuestionSets(): bool
+    {
+        return (bool) Auth::user()?->role->keepsQuestionSets();
+    }
+
+    public function reviewSideActions(): array
+    {
+        return $this->keepsQuestionSets()
+            ? [['label' => __('Save as a question set'), 'icon' => 'heroicon-o-bookmark', 'method' => 'saveToSet']]
+            : [];
+    }
+
+    /**
+     * The final view's "Save as a question set": the ids the browser holds,
+     * into a new set or one of the teacher's sets of this subject.
+     *
+     * @param  array<int, mixed>  $questionIds
+     */
+    public function saveToSet(array $questionIds): void
+    {
+        $this->mountAction('saveToQuestionSet', ['ids' => $questionIds]);
+    }
+
+    public function saveToQuestionSetAction(): Action
+    {
+        return Action::make('saveToQuestionSet')
+            ->label(__('Save as a question set'))
+            ->icon(Heroicon::OutlinedBookmark)
+            ->modalHeading(__('Save as a question set'))
+            ->modalDescription(__('Keep these questions to build exams from again. The selection stays as it is, so you can still save it as an exam.'))
+            ->modalSubmitActionLabel(__('Save'))
+            ->visible(fn (): bool => $this->keepsQuestionSets())
+            ->fillForm(fn (): array => [
+                'target' => $this->fromSet ? SaveToQuestionSetFields::EXISTING_SET : SaveToQuestionSetFields::NEW_SET,
+                'question_set_id' => $this->fromSetId,
+            ])
+            ->schema(SaveToQuestionSetFields::make(fn (): ?int => $this->classSubject?->id))
+            ->action(function (array $data, array $arguments, Action $action): void {
+                if (! $this->classSubject) {
+                    $action->halt();
+                }
+
+                $set = $this->rescueWithNotification(fn (): QuestionSet => app(QuestionSetService::class)->save(
+                    Auth::user(),
+                    $this->classSubject,
+                    $arguments['ids'] ?? [],
+                    SaveToQuestionSetFields::setFrom($data),
+                    SaveToQuestionSetFields::nameFrom($data),
+                ), $action);
+
+                if ($set) {
+                    Notification::make()
+                        ->title(__('Saved to the question set ":name"', ['name' => $set->name]))
+                        ->success()
+                        ->send();
+                }
+            });
     }
 
     public function selectableQuestions(ClassSubject $classSubject, array $questionIds): Collection

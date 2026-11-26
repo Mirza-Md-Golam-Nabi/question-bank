@@ -50,10 +50,12 @@ class PanelDefaults
             ->path($id)
             ->viteTheme('resources/css/filament/admin/theme.css')
             ->sidebarCollapsibleOnDesktop()
-            // The bell: what BellNotifier sends each user, looked for once
-            // a minute — every open page asks, so not more often.
+            // The bell: what BellNotifier sends each user, looked for every
+            // two minutes — every open page of every user asks, and each ask
+            // is a full request (session, settings, notifications), so with
+            // thousands online not more often (docs/15-performance.md).
             ->databaseNotifications()
-            ->databaseNotificationsPolling('60s')
+            ->databaseNotificationsPolling('120s')
             // Handing Filament the enum itself would fix each heading in the
             // language that was active when the panel was set up; a closure
             // reads it again in the visitor's language on every page.

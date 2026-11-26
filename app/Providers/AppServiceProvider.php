@@ -18,6 +18,7 @@ use Filament\Tables\Columns\Column;
 use Filament\Tables\Columns\TextColumn;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\ServiceProvider;
 
@@ -44,6 +45,10 @@ class AppServiceProvider extends ServiceProvider
         $this->allowImportImageUploads();
         $this->registerLocalDateColumns();
         $this->registerSessionHandler();
+
+        // An N+1 query fails loudly in tests and local browsing, never on
+        // the live server (docs/15-performance.md).
+        Model::preventLazyLoading(! $this->app->environment('production'));
     }
 
     /**

@@ -173,6 +173,17 @@ abstract class QuestionPickerPage extends Page
     }
 
     /**
+     * More buttons on the final view, below its finish button, each sent
+     * the ids the browser holds — the Teacher's "Save as a question set".
+     *
+     * @return list<array{label: string, icon: string, method: string}>
+     */
+    public function reviewSideActions(): array
+    {
+        return [];
+    }
+
+    /**
      * The view shown after the final step, when it stays on this page.
      */
     public function finishedView(): ?string

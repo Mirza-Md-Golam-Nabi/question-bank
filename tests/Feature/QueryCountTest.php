@@ -2,6 +2,7 @@
 
 use App\Enums\ExamType;
 use App\Enums\PaperSourceType;
+use App\Enums\QuestionType;
 use App\Filament\Resources\BoardQuestionPapers\Pages\EditBoardQuestionPaper;
 use App\Filament\Resources\BoardQuestionPapers\Pages\ListBoardQuestionPapers;
 use App\Filament\Resources\Payments\Pages\ManagePayments;
@@ -10,6 +11,7 @@ use App\Filament\Staff\Pages\MyEarnings;
 use App\Filament\Staff\Widgets\StaffEarningsTrendChartWidget;
 use App\Filament\Staff\Widgets\StaffQuestionRatesWidget;
 use App\Filament\Staff\Widgets\StaffStatsOverviewWidget;
+use App\Filament\Student\Pages\BuildPracticeExam;
 use App\Filament\Support\RelationManagers\PaperCqQuestionsRelationManager;
 use App\Filament\Support\RelationManagers\PaperMcqQuestionsRelationManager;
 use App\Filament\Support\Widgets\Performance\ChapterPerformanceWidget;
@@ -37,6 +39,7 @@ use App\Models\StaffEarning;
 use App\Models\StaffPayout;
 use App\Models\Subject;
 use App\Models\SubscriptionPlan;
+use App\Models\Topic;
 use App\Models\User;
 use App\Services\SubscriptionPurchaseService;
 use Database\Seeders\RoleSeeder;
@@ -341,6 +344,37 @@ it('shows a student\'s subjects and chapters in the same number of queries howev
             livewire(ChapterPerformanceWidget::class)->assertOk();
             livewire(PerformanceStatsWidget::class)->assertOk();
         });
+    }
+
+    expect($queries[6])->toBe($queries[2]);
+});
+
+it('shows a student\'s picked questions for review in the same number of queries however many there are', function () {
+    $classSubject = ClassSubject::factory()->create();
+    $student = User::factory()->student()->create(['academic_class_id' => $classSubject->academic_class_id]);
+    subscribeToEverything($student);
+    $this->actingAs($student);
+    Filament::setCurrentPanel(Filament::getPanel('student'));
+    $queries = [];
+
+    foreach ([2, 6] as $questionCount) {
+        $picked = collect(range(1, $questionCount))->map(function (int $index) use ($classSubject): int {
+            $chapter = Chapter::factory()->create(['class_subject_id' => $classSubject->id, 'order_index' => $index]);
+
+            return Question::factory()->approved()->for($chapter)->create([
+                'question_type' => QuestionType::Mcq,
+                'topic_id' => Topic::factory()->create(['chapter_id' => $chapter->id])->id,
+            ])->id;
+        })->all();
+
+        $page = livewire(BuildPracticeExam::class)->set('data', [
+            'academic_class_id' => $classSubject->academic_class_id,
+            'class_subject_id' => $classSubject->id,
+            'chapter_id' => null,
+            'topic_id' => null,
+        ]);
+
+        $queries[$questionCount] = ($this->queriesRunBy)(fn () => $page->call('review', $picked)->assertSee(Topic::query()->latest('id')->value('name')));
     }
 
     expect($queries[6])->toBe($queries[2]);

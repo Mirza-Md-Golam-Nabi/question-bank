@@ -233,7 +233,7 @@ describe('print settings', function () {
         $response = $this->get(route('filament.teacher.exams.print', $exam))->assertOk();
 
         expect($response->viewData('defaultInstructions')['mcq'])->toBe('Fill the right circle.')
-            ->and($response->viewData('chapterNames'))->toBe([$exam->questions->first()->chapter->name]);
+            ->and($response->viewData('chapterNames'))->toBe([$exam->questions()->first()->chapter->name]);
     });
 });
 

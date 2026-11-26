@@ -212,19 +212,34 @@ class Exam extends Model
         }
 
         if ($this->holdsPaperQuestions()) {
-            return $this->onlineQuestions
-                ->concat($this->boardMcqQuestions)
+            return $this->ownRelation('onlineQuestions')
+                ->concat($this->ownRelation('boardMcqQuestions'))
                 ->sortBy(fn (Model $question): int => (int) $question->pivot->order_index)
                 ->values();
         }
 
         if (! $this->isPastPaper()) {
-            return $this->onlineQuestions;
+            return $this->ownRelation('onlineQuestions');
         }
 
         $paper = $this->boardQuestionPaper;
 
         return $paper->mcqQuestions->each->setRelation('boardQuestionPaper', $paper);
+    }
+
+    /**
+     * A relation of this one exam, loaded once and kept. onlineQuestions()
+     * depends on this exam's delivery mode, so it can't be eager loaded
+     * for a list of exams; reading it here, on purpose, is not the lazy
+     * loading Model::preventLazyLoading() guards against.
+     */
+    private function ownRelation(string $relation): EloquentCollection
+    {
+        if (! $this->relationLoaded($relation)) {
+            $this->setRelation($relation, $this->{$relation}()->get());
+        }
+
+        return $this->getRelation($relation);
     }
 
     /**

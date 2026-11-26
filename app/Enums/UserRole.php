@@ -104,6 +104,15 @@ enum UserRole: string implements HasLabel
     }
 
     /**
+     * Whether this role keeps question sets to build exams from again
+     * (CLAUDE.md rule 10.13) — a Teacher only, not a School.
+     */
+    public function keepsQuestionSets(): bool
+    {
+        return $this === self::Teacher;
+    }
+
+    /**
      * The language this role's panel opens in until its user picks one —
      * the Admin panel in English, the rest of the platform in the app's
      * own (Bangla). Also what their bell notifications are written in.

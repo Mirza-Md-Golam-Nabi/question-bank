@@ -10,7 +10,7 @@ export default defineConfig({
                 'resources/css/app.css',
                 'resources/js/app.js',
                 'resources/css/filament/admin/theme.css',
-                'resources/js/ckeditor-question-editor.js',
+                'resources/js/question-editor-loader.js',
                 'resources/js/katex-embed-renderer.js',
                 'resources/js/exam-timer.js',
                 'resources/js/result-sheet-image.js',

@@ -37,6 +37,17 @@ CQ কখনো অনলাইনে নেওয়া হয় না, ক�
 
 **ব্রাউজারকে বিশ্বাস করা হয় না:** সেভের সময় `TeacherExamBuilder` প্রতিটা id আবার যাচাই করে — Teacher-এর ব্যবহারযোগ্য, একই class-subject-এর, আর `online` হলে সব MCQ। একটাও না মিললে সেভ হয় না।
 
+## প্রশ্নসেট (Teacher)
+
+CLAUDE.md নিয়ম ১০.১৩। যে প্রশ্নগুলো Teacher বারবার ব্যবহার করেন সেগুলো একটা নামে রেখে দেওয়া, যাতে প্রতিবার অধ্যায় ধরে আবার বাছতে না হয়। শুধু Teacher-এর, School-এর না — "প্রশ্ন বাছাই" পেজ School-ও ব্যবহার করে, কিন্তু সেখানে প্রশ্নসেটের কিছু দেখায় না (`UserRole::keepsQuestionSets()`)।
+
+- **কী রাখা হয়:** প্রশ্নের **রেফারেন্স**, কপি না — প্রতিটা প্রশ্ন তার প্রথম সংস্করণের id দিয়ে (`question_set_items.question_id`)। একটা সেট = এক শ্রেণি + বিষয় (পরীক্ষার মতোই); অধ্যায় ও টপিক প্রশ্ন থেকেই আসে, আলাদা ফোল্ডার নেই। একটা প্রশ্ন একাধিক সেটে থাকতে পারে। কারিগরি সীমা `QuestionSetService::MAX_QUESTIONS` (= পরীক্ষার সীমা)।
+- **ব্যবহারের সময় কোন সংস্করণ:** প্রতিটা প্রশ্নের সর্বশেষ সংস্করণ, যদি Teacher সেটা পরীক্ষায় দিতে পারেন (`TeacherExamBuilder::selectableQuestions()`)। এডিটের পর আবার approve না হওয়া, reject বা ডুপ্লিকেট যাচাইয়ে আটকানো প্রশ্ন ততক্ষণ দেখায় না (সেট পেজে "কয়টা এখন ব্যবহার করা যাবে না" লেখা থাকে), আবার ব্যবহারযোগ্য হলে নিজে থেকেই ফেরে। অন্যের pending সংস্করণ কখনো দেখায় না। "কোন পরীক্ষায় কবে দিয়েছি" — এমন কোনো ইতিহাস রাখা হয় না।
+- **সেট বানানো/যোগ করা:** (১) "প্রশ্ন বাছাই"-এর ফাইনাল ভিউতে **"প্রশ্নসেট হিসেবে সেভ করুন"** — নতুন সেট (নাম দিয়ে) অথবা একই শ্রেণি-বিষয়ের আগের কোনো সেটে যোগ; বাছাই মোছে না, তাই পরীক্ষা হিসেবেও সেভ করা যায়। (২) পরীক্ষার তালিকার মেনুতে একই বাটন — পরীক্ষার প্রশ্নগুলো ("আবার পরীক্ষা নিন"-এর মতোই সর্বশেষ ব্যবহারযোগ্য সংস্করণ), বিগত সালের প্রশ্নপত্রের পরীক্ষা বাদে (নিয়ম ৫.৪)। একই প্রশ্ন দুইবার যোগ হয় না। প্রতিটা সেভ log হয়।
+- **সেট থেকে পরীক্ষা:** "প্রশ্নসেট" পেজের "পরীক্ষা বানান" → "প্রশ্ন বাছাই" (`?set=`) সেটের সব ব্যবহারযোগ্য প্রশ্ন বাছাই করা অবস্থায় ফাইনাল ভিউতে খোলে (সেটে CQ থাকলে ধরন "দুটোই", নইলে অনলাইন) — অপ্রয়োজনীয়গুলো বাদ দিয়ে, বা আরও যোগ করে, আগের মতোই পরীক্ষা হিসেবে সেভ। আলাদা `localStorage` key, তাই চলতে থাকা অন্য বাছাই নষ্ট হয় না। প্রশ্ন বাছাইয়ের ফিল্টারে **"শুধু আমার প্রশ্নসেট থেকে"** তালিকাকে একটা সেটের প্রশ্নে নামিয়ে আনে — অধ্যায়/টপিক ধরে কয়েকটা, বা "এলোমেলোভাবে বাছুন" দিয়ে সেট থেকে এলোমেলো। পরীক্ষা সেভের যাচাই ও plan-এর সীমা আগের মতোই; সেট রাখা নিজে কোনো সীমায় গোনা হয় না।
+- **"প্রশ্নসেট" পেজ** (Teacher প্যানেল, প্রশ্নভাণ্ডার গ্রুপ): তালিকা (নাম, শ্রেণি · বিষয়, প্রশ্নের সংখ্যা), নাম বদলানো, মোছা; একটা সেট খুললে বাঁয়ে অধ্যায় (MCQ/CQ সংখ্যাসহ), ডানে সেই অধ্যায়ের প্রশ্ন টপিক ধরে, উত্তরসহ, প্রতিটা "সেট থেকে বাদ দিন"।
+- নিয়ম শুধু `App\Services\QuestionSetService`-এ; জানালার ঘর `Support\SaveToQuestionSetFields`; সংস্করণ মেলানো `Question::firstVersionId()` / `currentVersionIdsOf()` (`ExamRepeater`-ও এটাই ব্যবহার করে)।
+
 ## বিগত সালের প্রশ্নপত্র পরীক্ষা হিসেবে (Teacher)
 
 "বিগত সালের প্রশ্ন" পেজ থেকে Teacher একটা approved প্রশ্নপত্র পুরোটা পরীক্ষা হিসেবে নেন: ধরন (অনলাইন = MCQ, প্রিন্ট = MCQ + CQ, অথবা দুটোই), সময়, নেগেটিভ মার্ক। তৈরি হয় draft (`exams.board_question_paper_id`), তারপর এই তালিকা থেকে অন্য পরীক্ষার মতোই প্রকাশ, শেয়ার-লিংক, Guest, উত্তর প্রকাশ, ফলাফল, প্রিন্ট। প্রশ্ন বদলানো যায় না ("প্রশ্ন বাছাই"-এ খোলে না) — প্রশ্ন প্রশ্নপত্রের নিজের। Plan-এর "বিগত সালের প্রশ্ন" সীমায় গোনা হয়, সাধারণ পরীক্ষার সীমায় না। প্রশ্নের পাশে কোথা থেকে এসেছে ("ঢাবি 2023") দেখায়; শিরোনামে বিষয় না থাকলে উৎসের নাম (`Exam::heading()`)। লজিক `PastPaperExamService::createTeacherExam()`; বিস্তারিত [05-question-bank.md](05-question-bank.md)।
@@ -74,6 +85,7 @@ CQ কখনো অনলাইনে নেওয়া হয় না, ক�
 | Release answers / Schedule answers / Hide answers | উত্তর প্রকাশ (নিচে) |
 | Print | প্রিন্টের পেজ |
 | Edit questions | প্রশ্ন বাছাই পেজে |
+| Save as a question set | পরীক্ষার প্রশ্ন প্রশ্নসেটে (ওপরে; শুধু Teacher) |
 | Cancel exam | ওপরে |
 
 ## শেয়ার-লিংক: Login অথবা Guest
@@ -208,6 +220,7 @@ Teacher ও School প্যানেলের "প্রতিষ্ঠান�
 |---|---|
 | তৈরি/এডিটের যাচাই | `app/Services/TeacherExamBuilder.php` |
 | আবার পরীক্ষা নেওয়া (কপি) | `app/Services/ExamRepeater.php`, বাটন `ExamsTable::takeAgainAction()` |
+| প্রশ্নসেট | `app/Services/QuestionSetService.php`, `app/Models/QuestionSet.php`, `app/Policies/QuestionSetPolicy.php`, `app/Filament/Teacher/Resources/QuestionSets/`, জানালার ঘর `app/Filament/Support/SaveToQuestionSetFields.php`, বাটন `ExamsTable::saveToQuestionSetAction()` |
 | পেজ | `app/Filament/Teacher/Pages/SelectQuestions.php` (base `app/Filament/Support/Pages/QuestionPickerPage.php`), `resources/views/filament/support/pages/question-picker.blade.php`, সেভের পরের অংশ `resources/views/filament/teacher/pages/partials/exam-saved.blade.php` |
 | তালিকা ও কাজ | `app/Filament/Teacher/Resources/Exams/` |
 | Model | `app/Models/Exam.php`, `ExamAttempt.php`, `AttemptAnswer.php` |
@@ -219,7 +232,7 @@ Teacher ও School প্যানেলের "প্রতিষ্ঠান�
 | প্রিন্ট | `app/Http/Controllers/TeacherExamPrintController.php`, `TeacherExamResultsPrintController.php`, `TeacherExamResultsCsvController.php`; সেটিংস `app/Support/PrintSettings.php`, `PrintSettingsController.php`, `resources/views/teacher/partials/print-settings-panel.blade.php`, `resources/js/print-settings.js` |
 | প্রতিষ্ঠানের নাম | `app/Services/InstitutionNameService.php`, `app/Models/InstitutionName.php`, পেজ `app/Filament/Support/Pages/InstitutionNamesPage.php` |
 
-টেস্ট: `TeacherSelectQuestionsTest`, `TeacherExamResourceTest`, `TeacherOwnPendingQuestionsOnExamTest`, `TeacherQuestionStatsTest`, `ExamModelTest`, `ExamAttemptGradingTest`, `ExamAnswerReleaseTest`, `GuestExamFlowTest`, `StudentExamFlowTest`, `TeacherExamResultsTest`, `TeacherExamPrintTest`, `OmrScanTest`, `OmrCheckTest`, `InstitutionNameTest`, `ExamRepeatTest`, `QueryCountTest`, `SubscriptionPlanConditionsTest`।
+টেস্ট: `TeacherSelectQuestionsTest`, `QuestionSetTest`, `TeacherExamResourceTest`, `TeacherOwnPendingQuestionsOnExamTest`, `TeacherQuestionStatsTest`, `ExamModelTest`, `ExamAttemptGradingTest`, `ExamAnswerReleaseTest`, `GuestExamFlowTest`, `StudentExamFlowTest`, `TeacherExamResultsTest`, `TeacherExamPrintTest`, `OmrScanTest`, `OmrCheckTest`, `InstitutionNameTest`, `ExamRepeatTest`, `QueryCountTest`, `SubscriptionPlanConditionsTest`।
 
 ## জানা ফাঁক
 
