@@ -10,6 +10,7 @@ use App\Models\BoardQuestionPaper;
 use App\Models\Chapter;
 use App\Models\Question;
 use App\Models\QuestionStimulus;
+use App\Models\Topic;
 use App\Models\User;
 use App\Services\ImportedImages;
 use App\Services\ImportedQuestions;
@@ -194,18 +195,80 @@ it('fills the JSON box from an uploaded JSON file, and refuses a file that is no
 
     livewire(TeacherListQuestions::class, ['chapter' => $this->chapter->id])
         ->mountAction('importQuestionsFromJson')
-        ->fillForm([QuestionJsonImportAction::FILE_FIELD => UploadedFile::fake()->createWithContent('q.json', "\xFF\xFE not text")])
+        ->fillForm([QuestionJsonImportAction::FILE_FIELD => [UploadedFile::fake()->createWithContent('q.json', "\xFF\xFE not text")]])
         ->assertSchemaStateSet(['json' => null], 'mountedActionSchema0')
         ->assertNotified();
 
     livewire(TeacherListQuestions::class, ['chapter' => $this->chapter->id])
         ->mountAction('importQuestionsFromJson')
-        ->fillForm([QuestionJsonImportAction::FILE_FIELD => UploadedFile::fake()->createWithContent('q.json', $json), ImportedQuestions::IMAGES_KEY => [($this->png)('q1.png')]])
+        ->fillForm([QuestionJsonImportAction::FILE_FIELD => [UploadedFile::fake()->createWithContent('q.json', $json)], ImportedQuestions::IMAGES_KEY => [($this->png)('q1.png')]])
         ->assertSchemaStateSet(['json' => $json], 'mountedActionSchema0')
         ->callMountedAction()
         ->assertHasNoFormErrors();
 
     expect(Question::sole()->question_image)->not->toBeNull();
+});
+
+it('joins the questions of several JSON files into the box, and adds them all under the one topic', function () {
+    Filament::setCurrentPanel(Filament::getPanel('teacher'));
+    $topic = Topic::factory()->for($this->chapter)->create();
+    $first = UploadedFile::fake()->createWithContent('a.json', "\xEF\xBB\xBF```json\n".json_encode(['questions' => [['question' => 'প্রথম $\\frac{1}{2}$?', 'options' => ['ক', 'খ'], 'answer' => 1]]])."\n```");
+    $second = UploadedFile::fake()->createWithContent('b.json', json_encode([
+        ['question' => 'দ্বিতীয়?', 'image' => 'q2.png', 'options' => ['ক', 'খ'], 'answer' => 2],
+        ['stimulus' => 'উদ্দীপক।', 'questions' => [
+            ['question' => 'তৃতীয়?', 'options' => ['ক', 'খ'], 'answer' => 1],
+            ['question' => 'চতুর্থ?', 'options' => ['ক', 'খ'], 'answer' => 2],
+        ]],
+    ]));
+
+    livewire(TeacherListQuestions::class, ['chapter' => $this->chapter->id])
+        ->mountAction('importQuestionsFromJson')
+        ->fillForm(['topic_id' => $topic->id, QuestionJsonImportAction::FILE_FIELD => [$first, $second], ImportedQuestions::IMAGES_KEY => [($this->png)('q2.png')]])
+        ->callMountedAction()
+        ->assertHasNoFormErrors();
+
+    expect(Question::orderBy('id')->pluck('question_text')->map(fn (string $text): string => strip_tags($text))->all())
+        ->toHaveCount(4)
+        ->and(Question::pluck('topic_id')->unique()->all())->toBe([$topic->id])
+        ->and(QuestionStimulus::count())->toBe(1)
+        ->and(Question::whereNotNull('question_image')->count())->toBe(1);
+});
+
+it('joins nothing, and names the file, when one of several JSON files cannot be read', function (string $contents) {
+    Filament::setCurrentPanel(Filament::getPanel('teacher'));
+    $goodJson = json_encode([['question' => 'প্রথম?', 'options' => ['ক', 'খ'], 'answer' => 1]]);
+    $good = UploadedFile::fake()->createWithContent('good.json', $goodJson);
+
+    livewire(TeacherListQuestions::class, ['chapter' => $this->chapter->id])
+        ->mountAction('importQuestionsFromJson')
+        // The files arrive one by one: the good one's questions are in the
+        // box already, and must go when the broken one follows.
+        ->fillForm([QuestionJsonImportAction::FILE_FIELD => [$good]])
+        ->assertSchemaStateSet(['json' => $goodJson], 'mountedActionSchema0')
+        ->fillForm([QuestionJsonImportAction::FILE_FIELD => [$good, UploadedFile::fake()->createWithContent('broken.json', $contents)]])
+        ->assertSchemaStateSet(['json' => null], 'mountedActionSchema0')
+        ->assertNotified();
+
+    try {
+        QuestionJsonReader::textOfFiles([$good, UploadedFile::fake()->createWithContent('broken.json', $contents)]);
+    } catch (ValidationException $exception) {
+        expect($exception->getMessage())->toStartWith('broken.json: ');
+
+        return;
+    }
+
+    $this->fail('The unreadable file was joined.');
+})->with(['not JSON' => '[{"question": ', 'not a list' => '{"question": "একটা"}', 'empty' => '[]', 'not UTF-8' => "\xFF\xFE not text"]);
+
+it('counts the questions of all the JSON files together against the import limit', function () {
+    BillingSetting::current()->fill(['question_import_max' => 2])->save();
+    $file = fn (string $name): UploadedFile => UploadedFile::fake()->createWithContent($name, json_encode([
+        ['question' => "{$name} প্রথম?", 'options' => ['ক', 'খ'], 'answer' => 1],
+        ['question' => "{$name} দ্বিতীয়?", 'options' => ['ক', 'খ'], 'answer' => 2],
+    ]));
+
+    expect(fn () => $this->importer->import(QuestionJsonReader::textOfFiles([$file('a.json'), $file('b.json')]), $this->chapter, null, Difficulty::Easy))
+        ->toThrow(ValidationException::class, 'There are 4 questions here, but at most 2 can be added at once.');
 });
 
 it('takes the images in the "Add from JSON" window, and lists there the ones a question misses', function () {

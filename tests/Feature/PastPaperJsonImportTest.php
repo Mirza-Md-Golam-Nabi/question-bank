@@ -278,12 +278,27 @@ describe('the "Add from JSON" button beside the new-question button', function (
 
         livewire(PaperMcqQuestionsRelationManager::class, ['ownerRecord' => $this->paper, 'pageClass' => EditBoardQuestionPaper::class])
             ->mountAction(TestAction::make('importPaperQuestionsFromJson')->table())
-            ->fillForm([QuestionJsonImportAction::FILE_FIELD => $file])
+            ->fillForm([QuestionJsonImportAction::FILE_FIELD => [$file]])
             ->assertSchemaStateSet(['json' => json_encode([($this->mcq)()])], 'mountedActionSchema0')
             ->callMountedAction()
             ->assertHasNoFormErrors();
 
         expect($this->paper->mcqQuestions()->count())->toBe(1);
+    });
+
+    it('adds MCQs from several uploaded JSON files at once', function () {
+        $files = [
+            UploadedFile::fake()->createWithContent('part-1.json', json_encode([($this->mcq)()])),
+            UploadedFile::fake()->createWithContent('part-2.json', json_encode(['questions' => [($this->mcq)(['question' => 'লবণের সংকেত কী?']), ($this->mcq)(['question' => 'কার্বন ডাই-অক্সাইডের সংকেত কী?'])]])),
+        ];
+
+        livewire(PaperMcqQuestionsRelationManager::class, ['ownerRecord' => $this->paper, 'pageClass' => EditBoardQuestionPaper::class])
+            ->mountAction(TestAction::make('importPaperQuestionsFromJson')->table())
+            ->fillForm([QuestionJsonImportAction::FILE_FIELD => $files])
+            ->callMountedAction()
+            ->assertHasNoFormErrors();
+
+        expect($this->paper->mcqQuestions()->count())->toBe(3);
     });
 
     it('adds CQs from the CQ list and shows every problem instead of adding a wrong kind', function () {

@@ -175,19 +175,21 @@ class QuestionJsonImportAction
                                 Tab::make(__('JSON'))
                                     ->columns(['default' => 1, 'md' => 2])
                                     ->schema([
-                                        // Only a way to fill the box below: the file's
-                                        // text goes into it, to look over or edit, and
-                                        // is read from there like pasted JSON.
+                                        // Only a way to fill the box below: the files'
+                                        // questions go into it together, to look over
+                                        // or edit, and are read from there like pasted
+                                        // JSON — one import, under the one topic.
                                         FileUpload::make(self::FILE_FIELD)
-                                            ->label(__('JSON file (optional)'))
-                                            ->helperText(__('A .json file instead of pasting — its text appears in the box below.'))
+                                            ->label(__('JSON files (optional)'))
+                                            ->helperText(__('One or more .json files instead of pasting — their questions appear together in the box below, in the order chosen.'))
+                                            ->multiple()
                                             ->storeFiles(false)
                                             ->acceptedFileTypes(['application/json', 'text/json', 'text/plain'])
                                             ->maxSize(QuestionJsonReader::FILE_CEILING_KB)
                                             ->previewable(false)
                                             ->dehydrated(false)
                                             ->live()
-                                            ->afterStateUpdated(fn (mixed $state, Set $set) => static::fillFromFile($state, $set)),
+                                            ->afterStateUpdated(fn (mixed $state, Set $set) => static::fillFromFiles($state, $set)),
 
                                         // Kept as uploads until the questions are
                                         // added; what is in them is ImportedImages'
@@ -279,19 +281,24 @@ class QuestionJsonImportAction
     }
 
     /**
-     * Puts the text of the JSON file just given into the JSON box.
+     * Puts the questions of the JSON files now given into the JSON box —
+     * left as it is when there are none, and emptied when one cannot be
+     * read: the files arrive one by one, so the box may already hold the
+     * others', which must not be added as if they were all.
      */
-    protected static function fillFromFile(mixed $state, Set $set): void
+    protected static function fillFromFiles(mixed $state, Set $set): void
     {
-        $file = collect(is_iterable($state) ? $state : [$state])->first();
+        $files = collect(is_iterable($state) ? $state : [$state])->whereInstanceOf(UploadedFile::class);
 
-        if (! $file instanceof UploadedFile) {
+        if ($files->isEmpty()) {
             return;
         }
 
         try {
-            $set(QuestionJsonReader::ERROR_KEY, QuestionJsonReader::textOfFile($file));
+            $set(QuestionJsonReader::ERROR_KEY, QuestionJsonReader::textOfFiles($files));
         } catch (ValidationException $exception) {
+            $set(QuestionJsonReader::ERROR_KEY, null);
+
             Notification::make()
                 ->title($exception->getMessage())
                 ->danger()

@@ -272,28 +272,96 @@ final class QuestionJsonReader
     }
 
     /**
+     * The text of one or more uploaded JSON files, to read like pasted
+     * JSON: one file's text as it is, several files' questions joined into
+     * one list in the order given — each file read the way pasted JSON is
+     * (a code fence or a `{"questions": [...]}` wrapper is fine). All or
+     * nothing, like the rest of the import: a file that cannot be read is
+     * refused by its name, and none is joined.
+     *
+     * @param  iterable<mixed>  $files
+     *
+     * @throws ValidationException naming the first file that cannot be read
+     */
+    public static function textOfFiles(iterable $files): string
+    {
+        $files = array_values(array_filter([...$files], fn (mixed $file): bool => $file instanceof UploadedFile));
+
+        if (count($files) <= 1) {
+            return $files === [] ? '' : self::textOfFile($files[0]);
+        }
+
+        $questions = [];
+
+        foreach ($files as $file) {
+            $refuse = fn (string $problem): ValidationException => ValidationException::withMessages([self::ERROR_KEY => $file->getClientOriginalName().': '.$problem]);
+
+            try {
+                $list = self::listOfQuestions(self::decodeJson(self::textOfFile($file)));
+            } catch (ValidationException $exception) {
+                throw $refuse($exception->getMessage());
+            } catch (JsonException $exception) {
+                throw $refuse(self::invalidJsonMessage($exception));
+            }
+
+            if ($list === null) {
+                throw $refuse(self::notAListMessage());
+            }
+
+            array_push($questions, ...$list);
+        }
+
+        return json_encode($questions, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    /**
      * @return array<int, mixed>
      */
     private function decode(string $json): array
     {
+        try {
+            $decoded = self::decodeJson($json);
+        } catch (JsonException $exception) {
+            $this->fail([self::invalidJsonMessage($exception)]);
+        }
+
+        return self::listOfQuestions($decoded) ?? $this->fail([self::notAListMessage()]);
+    }
+
+    /**
+     * @throws JsonException
+     */
+    private static function decodeJson(string $json): mixed
+    {
         // AI tools like to wrap their answer in a ```json code fence.
         $json = trim(preg_replace('/^\s*```[a-zA-Z]*\s*|\s*```\s*$/', '', $json) ?? $json);
 
-        try {
-            $decoded = json_decode($json, associative: true, flags: JSON_THROW_ON_ERROR);
-        } catch (JsonException $exception) {
-            $this->fail([__('This is not valid JSON (:reason). If it contains formulas, check that every backslash is written twice (:twice, not \frac).', ['reason' => $exception->getMessage(), 'twice' => '\\\\frac'])]);
-        }
+        return json_decode($json, associative: true, flags: JSON_THROW_ON_ERROR);
+    }
 
+    /**
+     * The list of questions decoded JSON holds — itself, or under
+     * "questions" — or null when it holds none.
+     *
+     * @return array<int, mixed>|null
+     */
+    private static function listOfQuestions(mixed $decoded): ?array
+    {
         if (is_array($decoded) && is_array($decoded['questions'] ?? null)) {
             $decoded = $decoded['questions'];
         }
 
-        if (! is_array($decoded) || ! array_is_list($decoded) || $decoded === []) {
-            $this->fail([__('The JSON must be a list of questions: [ { … }, { … } ].')]);
-        }
+        return is_array($decoded) && array_is_list($decoded) && $decoded !== [] ? $decoded : null;
+    }
 
-        return $decoded;
+    private static function invalidJsonMessage(JsonException $exception): string
+    {
+        return __('This is not valid JSON (:reason). If it contains formulas, check that every backslash is written twice (:twice, not \frac).', ['reason' => $exception->getMessage(), 'twice' => '\\\\frac']);
+    }
+
+    private static function notAListMessage(): string
+    {
+        return __('The JSON must be a list of questions: [ { … }, { … } ].');
     }
 
     /**
