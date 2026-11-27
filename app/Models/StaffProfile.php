@@ -51,10 +51,10 @@ class StaffProfile extends Model
      */
     public function incrementEarnings(float $amount, int $questions = 1): void
     {
-        if ($questions > 0) {
-            $this->increment('total_questions_approved', $questions);
-        }
-
-        $this->increment('total_earned', $amount);
+        // One update for both.
+        $this->incrementEach(array_filter([
+            'total_questions_approved' => $questions,
+            'total_earned' => $amount,
+        ]));
     }
 }

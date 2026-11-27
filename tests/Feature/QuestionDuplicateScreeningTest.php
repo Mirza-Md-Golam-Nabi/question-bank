@@ -191,6 +191,53 @@ it('checks a question again when what it asks or answers changes', function () {
     expect($question->refresh()->duplicate_status)->toBe(DuplicateCheckStatus::Suspected);
 });
 
+it('forgets a question\'s fingerprint the moment what it asks or answers changes, until the check gives it a new one', function (string $change) {
+    $stimulus = QuestionStimulus::factory()->create(['chapter_id' => $this->chapter->id, 'text' => '<p>একটি আলোকরশ্মি।</p>']);
+    $question = ($this->stored)('আলোর বেগ কত?', ['3', '2', '1', '4'], attributes: ['stimulus_id' => $stimulus->id, 'stimulus_order' => 1]);
+    $cq = Question::factory()->cq()->create(['chapter_id' => $this->chapter->id, 'question_text' => '<p>একটি বস্তুর ভর ৫ কেজি।</p>']);
+    QuestionCqPart::factory()->for($cq)->create(['part_type' => CqPartType::Knowledge, 'part_order' => 1, 'part_text' => '<p>ভর কাকে বলে?</p>']);
+    $changed = $change === 'a CQ part' ? $cq->refresh() : $question->refresh();
+
+    expect($changed->duplicate_guard)->not->toBeNull();
+
+    // Changed while the queue has not run yet.
+    Queue::fake();
+    match ($change) {
+        'its text' => $question->update(['question_text' => '<p>শব্দের বেগ কত?</p>']),
+        'its options' => $question->update(['options' => [['option' => '<p>5</p>', 'image' => null, 'is_correct' => true], ['option' => '<p>6</p>', 'image' => null, 'is_correct' => false]]]),
+        'its stimulus' => $stimulus->update(['text' => '<p>একটি শব্দতরঙ্গ।</p>']),
+        'a CQ part' => $cq->cqParts()->first()->update(['part_text' => '<p>ওজন কাকে বলে?</p>']),
+    };
+
+    expect($changed->refresh()->duplicate_guard)->toBeNull()
+        ->and($changed->duplicate_size)->toBeNull()
+        ->and($changed->duplicate_status)->toBe(DuplicateCheckStatus::Checking);
+})->with(['its text', 'its options', 'its stimulus', 'a CQ part']);
+
+it('starts a new version without a fingerprint, so it is always read until checked', function () {
+    $question = ($this->stored)('আলোর বেগ কত?', ['3', '2', '1', '4'], attributes: ['status' => QuestionStatus::Approved]);
+    Queue::fake();
+
+    $revision = $question->createRevisionWith([...$question->only(['chapter_id', 'question_type', 'options', 'marks']), 'question_text' => '<p>শব্দের বেগ কত?</p>']);
+
+    expect($question->duplicate_guard)->not->toBeNull()
+        ->and($revision->duplicate_guard)->toBeNull();
+});
+
+it('narrows a lookup to the questions with a fingerprint near, and every one not fingerprinted yet', function () {
+    $finder = DuplicateQuestionFinder::make();
+    $near = ($this->stored)('নিচের কোনটি মৌলিক রাশি?', $this->siOptions);
+    $unlike = ($this->stored)('আলোর বেগ 3 লক্ষ কিমি হলে কত?', ['3', '2', '1', '4']);
+    Queue::fake();
+    $unchecked = ($this->stored)('আলোর বেগ 2 লক্ষ কিমি হলে কত?', ['3', '2', '1', '4']);
+    $fingerprint = $finder->fingerprint($near);
+
+    $found = Question::query()->fingerprintNear([['guard' => $fingerprint['guard'], 'sizeRange' => $finder->sizeRange($fingerprint['size'])]])->pluck('id');
+
+    expect($found->sort()->values()->all())->toBe([$near->id, $unchecked->id])
+        ->and($found)->not->toContain($unlike->id);
+});
+
 it('checks a stimulus group\'s questions again when the stimulus changes, without holding them against each other', function () {
     $stimulus = QuestionStimulus::factory()->create(['chapter_id' => $this->chapter->id, 'text' => '<p>একটি বস্তু স্থির অবস্থা থেকে চলতে শুরু করল।</p>']);
     $first = ($this->stored)('বস্তুটির আদিবেগ কত?', ['শূন্য', 'এক', 'দুই', 'তিন'], attributes: ['stimulus_id' => $stimulus->id, 'stimulus_order' => 1]);

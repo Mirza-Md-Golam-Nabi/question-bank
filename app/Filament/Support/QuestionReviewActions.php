@@ -6,6 +6,7 @@ use App\Enums\DuplicateCheckStatus;
 use App\Enums\QuestionStatus;
 use App\Models\Question;
 use App\Models\User;
+use App\Support\StaffEarningLookups;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Forms\Components\Textarea;
@@ -176,6 +177,7 @@ class QuestionReviewActions
         $approved = 0;
         $duplicates = 0;
         $chapterQuestions = [];
+        $lookups = (new StaffEarningLookups)->prime($questions);
 
         foreach ($questions as $question) {
             $question->refresh();
@@ -201,7 +203,7 @@ class QuestionReviewActions
                 continue;
             }
 
-            $question->approve($admin);
+            $question->approve($admin, $lookups);
             $approved++;
         }
 

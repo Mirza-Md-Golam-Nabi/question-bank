@@ -67,37 +67,19 @@
 
 **`preventLazyLoading` চালুর পর:** কোনো পেজে "Attempted to lazy load [...]" exception এলে সেটা একটা N+1। ঠিক করার উপায় হলো যে query তালিকাটা আনে তাতে `with([...])` যোগ করা। একটা model একা আনা হলে (`find()`, `first()`) Laravel আটকায় না — শুধু একাধিক সারির তালিকায় আটকায়।
 
+### ২০২৬-১১-২৬ (দ্বিতীয় ধাপ — পরে করার তালিকা থেকে)
+
+| # | কী করা হয়েছে | কোথায় | কে পাহারা দেয় |
+|---|---|---|---|
+| P3 | প্রশ্ন ও উদ্দীপকের ফর্মের ডুপ্লিকেট যাচাই এখন পুরো অধ্যায় পড়ে না। পড়ে শুধু একই ধরনের সেই প্রশ্নগুলো যাদের fingerprint কাছাকাছি (একই guard, দৈর্ঘ্য সীমার ভেতরে), আর যাদের fingerprint এখনো নেই। এজন্য প্রশ্নের লেখা, অপশন, উদ্দীপক বা CQ-র অংশ বদলালে সাথে সাথে fingerprint মুছে যায় (`queue()`) — queue যাচাই না করা পর্যন্ত প্রশ্নটা সব খোঁজায় পড়া হয়। নতুন সংস্করণ fingerprint ছাড়াই জন্মায়। Approve আর JSON import আগের মতো পুরো অধ্যায় একবার পড়ে। | `Question::scopeFingerprintNear()` (queue-র যাচাইও এটা ব্যবহার করে), `DuplicateQuestionCheck::chapterQuestionsLike()`, `QuestionDuplicateScreening::queue()` / `queueNew()` | `QuestionDuplicateScreeningTest` (বদলালে fingerprint মোছে — লেখা/অপশন/উদ্দীপক/CQ অংশ; নতুন সংস্করণ; শুধু কাছাকাছিগুলো পড়া), `DuplicateQuestionsTest` (queue চলার আগেই বদলানো প্রশ্নের ডুপ্লিকেট ধরে — fix ছাড়া এই টেস্ট ফেল করে) |
+| P4 | Version মেলানোর তিনটা query এমনভাবে লেখা যাতে database `id` বা `parent_id`-এর index দিয়ে খোঁজে (`v.id = X or v.parent_id = X`, `coalesce(v.parent_id, v.id) = X`-এর বদলে)। পরিকল্পনার `origin_id` generated column **করা যায় না**: MySQL generated column-এ auto-increment `id` ব্যবহার করতে দেয় না। বাকি দুটো জায়গা (`TeacherQuestionStats`, `StudentMistakeTracker`-এর `mistake.question_id = coalesce(...)`) অন্য টেবিলের column দিয়ে খোঁজে, তাই আগেই index-বান্ধব ছিল। | `Question::sameQuestionSql()`, `scopeReleasedToSchoolStudents()`, `StudentMistakeTracker::questionsSat()` ও ভুলের তালিকার প্রশ্ন | `SchoolQuestionsTest`, `StudentMistakePracticeTest`, `PastPaperMistakesTest`, performance-এর টেস্ট |
+| P5 (বাকি অংশ) | একসাথে অনেক প্রশ্ন approve করলে লেখক, অধ্যায়ের বিষয়, rate আর Staff profile পুরো batch-এ একবারই পড়া হয়। Profile-এর দুটো গণনা এখন এক update-এ। টাকার নিয়ম আগের জায়গাতেই আছে (`Question::recordStaffEarningIfOwnerIsStaff()`)। | `App\Support\StaffEarningLookups`, `QuestionReviewActions::approveMany()`, `StaffProfile::incrementEarnings()` | `QuestionReviewTest` — দুই বিষয়ের দুই Staff: প্রত্যেকে নিজের rate পান, ১টা আর ৩টা করে প্রশ্নে query সমান; Staff payroll-এর সব টেস্ট |
+
 ---
 
 ## ৩. পরে করার তালিকা
 
 এগুলো এখনই জরুরি না, অথবা এমন কিছুর ওপর নির্ভর করে যা এখন হাতে নেই (হোস্টিং, MySQL-এর বাস্তব ডেটা)।
-
-### ৩.০ ফর্মের ডুপ্লিকেট যাচাই index দিয়ে ছেঁকে নেওয়া (P3)
-
-- **কী:** `DuplicateQuestionCheck::inChapter()` / `inChapterGroup()` (প্রশ্নের ফর্ম ও উদ্দীপকের ফর্ম) এখন অধ্যায়ের সব চলতি প্রশ্ন পুরো row-সহ তোলে। Queue-র যাচাইয়ের মতো `question_type` + `duplicate_guard` + `duplicate_size` (`questions_duplicate_lookup_index`) দিয়ে শুধু সম্ভাব্যগুলো তুললে বড় অধ্যায়েও খরচ সামান্য হবে।
-- **কেন এখনই না (২০২৬-১১-২৬ যাচাই করে):** সংরক্ষিত `duplicate_guard`/`duplicate_size` সবসময় চলতি লেখার সাথে মেলে না।
-  - প্রশ্ন এডিট হলে queue-র job না চলা পর্যন্ত পুরনো fingerprint থাকে।
-  - Approved প্রশ্নের নতুন সংস্করণ পুরনোটার fingerprint কপি নিয়ে জন্মায়।
-  - CQ-র অংশ বদলালে আবার যাচাই হয় কিনা (`QuestionObserver`-এর `wasChanged([...])`-এ অংশ নেই) নিশ্চিত না।
-  - এখনকার ফর্মের যাচাই প্রতিবার চলতি লেখা থেকে নতুন করে হিসাব করে, তাই এসব সমস্যা নেই। prefilter বসালে এই ফাঁকে আসল ডুপ্লিকেট বাদ পড়তে পারে (CLAUDE.md নিয়ম ৩.৭)।
-- **নিরাপদে করার ধাপ:**
-  1. প্রশ্নের লেখা, ছবি, অপশন, ধরন বা CQ-র কোনো অংশ বদলালে একই save-এ `duplicate_guard` ও `duplicate_size` `null` করে দেওয়া। নতুন সংস্করণেও `null`। তাহলে `orWhereNull('duplicate_guard')` সেগুলোকে সবসময় তুলবে।
-  2. School-এর প্রশ্নের fingerprint কখনো লেখা হয় না (`null`), তাই সেগুলো এমনিতেই উঠবে — সেটাই ঠিক।
-  3. তারপর `inChapter()`-এ ফর্মের প্রশ্নের `fingerprint()` আর `sizeRange()` দিয়ে query ছোট করা। `forApproval()` আর JSON import যেমন আছে থাকবে — সেগুলো একবারে অনেক প্রশ্ন মেলায়, অধ্যায় একবার পড়াই সেখানে ঠিক।
-  4. টেস্ট: এডিটের পর, নতুন সংস্করণের পর আর CQ অংশ বদলের পর queue চলার আগেই ফর্ম ডুপ্লিকেট দেখায় কিনা। আর `QueryCountTest`/memory: অধ্যায়ে অনেক প্রশ্ন থাকলেও শুধু মেলার মতোগুলো পড়া হয়।
-
-### ৩.০.১ Bulk approve-এ Staff earning (P5-এর বাকি অংশ)
-
-- প্রতিটা প্রশ্নের approve এখনো আলাদা: creator, বিষয়, rate, earning row, profile — প্রশ্নপ্রতি কয়েকটা query। শুধু Admin-এর কাজ আর approve একবারই হয়, তাই এখন যথেষ্ট।
-- পরে চাইলে `BoardQuestionPaper::approveMany()`-ধাঁচে creator আর বিষয় একবারে পড়া আর rate `QuestionRate::ratesFor()` দিয়ে একবারে আনা যায়। টাকার হিসাব, তাই নিয়ম ৬-এর সব টেস্টসহ সাবধানে করতে হবে।
-
-### ৩.১ `origin_id` column (P4)
-
-- **কী:** `questions`-এ একটা stored generated column, `origin_id = coalesce(parent_id, id)`, সাথে index। তারপর ওপরের চারটা জায়গার `whereRaw('coalesce(...) = coalesce(...)')` বদলে `origin_id` দিয়ে join।
-- **কেন পরে:** migration লাগবে, আর MySQL ও SQLite দুটোতেই generated column যাচাই করতে হবে। বাস্তব ডেটা লাখের ঘরে না যাওয়া পর্যন্ত কোনো দৃশ্যমান লাভ নেই।
-- **কখন করবেন:** slow query log-এ এই query-গুলো দেখা দিলে, অথবা প্রশ্ন ~১ লাখ ছাড়ালে।
-- **খেয়াল রাখুন:** `Question::firstVersionId()` আর `currentVersionIdsOf()` একই ধারণা ব্যবহার করে। ওগুলোও `origin_id` দিয়ে সরল করা যায়।
 
 ### ৩.২ Redis (session, cache, queue) (P7-এর বাকি অংশ)
 
@@ -115,14 +97,18 @@
 
 - এখন প্রতি রিকোয়েস্টে ১টা query হয় (`ApplyLoginDuration` প্রতিটা প্যানেল-রিকোয়েস্টে ডাকে), আর row-টায় বড় text column আছে (প্রিন্টের নির্দেশনা ইত্যাদি)।
 - `Cache::rememberForever()` + `booted()`-এ সেভের সময় cache মুছে দিলে query-টা বাঁচে।
-- **কেন পরে:** একটা ছোট primary-key query। Cache-ও `database`-এ থাকায় (৩.২) এখন লাভ প্রায় শূন্য; Redis এলে করুন।
+- **কেন এখনো না (২০২৬-১১-২৬ আবার দেখা):** cache এখন `database`-এ (`CACHE_STORE=database`), তাই এটা `billing_settings`-এর এক query-কে `cache` টেবিলের এক query দিয়ে বদলানো — লাভ শূন্য, উল্টো serialize/unserialize। Redis (৩.২) এলে করুন। Deploy-এর `optimize:clear` cache মোছে, তাই নতুন column এলে পুরনো cache থেকে যাওয়ার ভয় নেই।
 
 ### ৩.৫ Filament SPA mode
+
+- **২০২৬-১১-২৬:** user-এর সিদ্ধান্ত — এখন না।
 
 - প্যানেলে `->spa()` দিলে পেজ বদলাতে পুরো asset আবার লোড হয় না।
 - **কেন পরে:** CKEditor, KaTeX, `exam-timer.js`, `print-*.js` আর OMR স্ক্যানার — প্রতিটার init আবার ব্রাউজারে যাচাই করতে হবে। P1 ঠিক হওয়ার পর লাভও কমে আসে।
 
 ### ৩.৬ খাতা জমার পরিসংখ্যান queue-তে
+
+- **২০২৬-১১-২৬:** user-এর সিদ্ধান্ত — এখন না (ভুলের তালিকা দেরিতে আসা চলবে না)। শত শত student একসাথে জমা দিলে তখন আবার ভাবা যাবে।
 
 - `ExamAttempt::recordStatistics()` (difficulty, ভুলের তালিকা, Teacher-এর পরিসংখ্যান) এখন জমার রিকোয়েস্টের ভেতরেই চলে।
 - একসাথে কয়েকশো student জমা দিলে (পরীক্ষার শেষ মিনিট) চাপ পড়তে পারে। গ্রেডিং সাথে সাথে রেখে পরিসংখ্যান queue-তে পাঠানো যায়।
@@ -130,5 +116,12 @@
 
 ### ৩.৭ Picker-এর প্রতিটা পেজে মোট গণনা
 
+- **২০২৬-১১-২৬:** user-এর সিদ্ধান্ত — এখন না (মোট পেজ-সংখ্যা দেখানো থাকুক)।
+
 - `paginate()` প্রতিটা পেজে একটা `count(*)` চালায়। খুব বড় অধ্যায়ে `simplePaginate()` বা cache করা গণনা বিবেচনা করা যায়।
 - **কেন পরে:** এখন অধ্যায়ভিত্তিক filter আর index থাকায় দ্রুত; ৩.৩-এর `EXPLAIN` দেখে সিদ্ধান্ত নিন।
+
+### ৩.৮ P3-এর দুটো ছোট সীমা (জানা, ঠিক করার দরকার নেই)
+
+- যাচাইয়ের job প্রশ্ন পড়ার পর কিন্তু fingerprint লেখার আগে কেউ প্রশ্নটা আবার বদলালে, ওই job পুরনো fingerprint লিখে ফেলতে পারে। তবে বদলানোয় নতুন job যায়, আর সেটা চললেই ঠিক হয়ে যায় — মাঝের অল্প সময় ফর্ম ওই প্রশ্নটা না-ও পড়তে পারে। queue-র যাচাইয়ে (নিয়ম ৩.৭.১) এটা পরে আবার ধরা পড়ে।
+- একই সংখ্যা একটায় সাধারণ লেখায় আর অন্যটায় সূত্র (`$5$`) হিসেবে লেখা হলে দুটোর guard আলাদা হয়, তাই index দিয়ে মেলে না। queue-র যাচাইয়ের নিয়মও ঠিক এটাই, তাই দুই যাচাই এখন একই রকম আচরণ করে।

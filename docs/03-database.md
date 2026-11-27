@@ -84,7 +84,7 @@ Chapter সরাসরি `class_subjects`-এর সাথে যুক্ত,
 | `is_private` | School-এর নিজের প্রশ্ন (School লিখলে নিজে থেকে; নতুন সংস্করণেও): শুধু সেই School দেখে, pool/Admin-এর রিভিউতে কখনো না, status সবসময় `pending` — [12-school-link.md](12-school-link.md) |
 | `deleted_at` | soft delete |
 | `duplicate_status` | পেছনের ডুপ্লিকেট যাচাই: `checking` / `clear` / `suspected` (ডিফল্ট `clear`; নতুন বা বদলানো প্রশ্ন `checking`, School-এর নিজেরটা সবসময় `clear`)। শুধু `clear` pool-এ, পরীক্ষায় ও approve-এ যায় — [05-question-bank.md](05-question-bank.md#পেছনের-ডুপ্লিকেট-যাচাই-queue) |
-| `duplicate_guard` (nullable), `duplicate_size` (nullable) | যাচাইয়ের "fingerprint": সংখ্যা/সূত্র/না-বাচক শব্দের sha1, আর প্রশ্নের তিন-অক্ষরের টুকরোর সংখ্যা — শুধু এই দুটো মেলা প্রশ্নই পড়া হয়। যাচাই হলে বসে; ফাঁকা থাকলে সবসময় পড়া হয় |
+| `duplicate_guard` (nullable), `duplicate_size` (nullable) | যাচাইয়ের "fingerprint": সংখ্যা/সূত্র/না-বাচক শব্দের sha1, আর প্রশ্নের তিন-অক্ষরের টুকরোর সংখ্যা — শুধু এই দুটো মেলা প্রশ্নই পড়া হয়। যাচাই হলে বসে; প্রশ্নের লেখা/অপশন/উদ্দীপক/CQ অংশ বদলালে সাথে সাথে মোছে, নতুন সংস্করণে ফাঁকা থাকে; ফাঁকা থাকলে সবসময় পড়া হয় |
 | `remote_origin_id` (nullable, index), `remote_version` (nullable) | শুধু টেস্ট সার্ভারে, লাইভ থেকে আনা প্রশ্নে: লাইভে প্রশ্নটার প্রথম সংস্করণের ID আর আনা সংস্করণ — আবার আনলে এ দিয়ে চেনা হয় (টেস্টে এডিট করা সংস্করণে ফাঁকা) — [05-question-bank.md](05-question-bank.md#লাইভ-সার্ভার-থেকে-টেস্ট-সার্ভারে-প্রশ্ন-আনা) |
 
 Index: `(status, is_latest)`, `(chapter_id, status, is_latest)`, `(created_by)`, `(created_by, is_private, is_latest)`, `(duplicate_status)`, `(chapter_id, question_type, duplicate_guard, duplicate_size)`।

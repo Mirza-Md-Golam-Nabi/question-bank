@@ -242,7 +242,7 @@ class StudentMistakeTracker
                 ->join('questions as asked', 'asked.id', '=', 'on_paper.question_id')
                 ->where('attempt.student_id', $student->id)
                 ->whereNotNull('attempt.statistics_recorded_at')
-                ->whereRaw('coalesce(asked.parent_id, asked.id) = coalesce(questions.parent_id, questions.id)'));
+                ->whereRaw(Question::sameQuestionSql('asked', 'questions')));
     }
 
     /**
@@ -426,7 +426,10 @@ class StudentMistakeTracker
 
         $questions = Question::approvedPool()
             ->with('stimulus')
-            ->whereIn(DB::raw('coalesce(parent_id, id)'), $rows->pluck('question_id')->filter()->values())
+            // By first version: that row's own id, or a later one's parent.
+            ->where(fn (Builder $query) => $query
+                ->whereIn('id', $firstVersionIds = $rows->pluck('question_id')->filter()->values())
+                ->orWhereIn('parent_id', $firstVersionIds))
             ->get()
             ->keyBy(fn (Question $question): int => self::firstVersionId($question));
 

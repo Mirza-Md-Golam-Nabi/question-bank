@@ -28,6 +28,7 @@ use App\Services\QuestionJsonImporter;
 use Database\Seeders\RoleSeeder;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\Queue;
 
 use function Pest\Livewire\livewire;
 
@@ -311,6 +312,17 @@ describe('writing one in a form', function () {
 
         livewire(CreateQuestion::class)->fillForm([...$form, DuplicateQuestionCheck::FIELD => true])->call('create')->assertHasNoFormErrors();
         expect(Question::count())->toBe(2);
+    });
+
+    it('refuses a question just like one changed a moment ago, before the queue has checked that one again', function () {
+        $other = ($this->stored)('আলোর বেগ কত?', ['3', '2', '1', '4']);
+        Queue::fake();
+        $other->update(['question_text' => QuestionImportText::toHtml('কোনটি তাপের একক?'), 'options' => ($this->mcq)('', ['জুল', 'ওয়াট', 'নিউটন', 'প্যাসকেল'])->options]);
+
+        livewire(CreateQuestion::class)
+            ->fillForm(($this->form)('কোনটি তাপের একক?', ['জুল', 'ওয়াট', 'নিউটন', 'প্যাসকেল'], [DuplicateQuestionCheck::FIELD => true]))
+            ->call('create')
+            ->assertHasFormErrors([DuplicateQuestionCheck::FIELD]);
     });
 
     it('does not hold an edited question against itself or its own versions', function () {

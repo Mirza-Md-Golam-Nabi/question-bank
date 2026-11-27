@@ -6,6 +6,8 @@
 
 ## ২০২৬-১১-২৬
 
+- **ফর্মের ডুপ্লিকেট যাচাই ছোট query-তে:** পুরো অধ্যায় না পড়ে শুধু fingerprint কাছাকাছি প্রশ্নগুলো পড়ে (`Question::scopeFingerprintNear()`)। প্রশ্নের লেখা/অপশন/উদ্দীপক/CQ অংশ বদলালে fingerprint সাথে সাথে মোছে, তাই queue চলার আগেও কোনো ডুপ্লিকেট বাদ পড়ে না → [15-performance.md](15-performance.md), [05-question-bank.md](05-question-bank.md#পেছনের-ডুপ্লিকেট-যাচাই-queue)।
+- **একসাথে approve-এ Staff earning:** লেখক, বিষয়, rate ও profile পুরো batch-এ একবার পড়া হয় (`StaffEarningLookups`); টাকার হিসাব অপরিবর্তিত। Version মেলানোর query index-বান্ধব (`Question::sameQuestionSql()`) → [15-performance.md](15-performance.md)।
 - **Performance ও query রিভিউ:** ফলাফল, যা ঠিক হলো আর পরে করার তালিকা এক জায়গায় — [15-performance.md](15-performance.md)।
 - **CKEditor শুধু দরকার হলে:** Admin/Teacher/Staff/School প্যানেলের প্রতিটা পেজে আর ~১.৫MB এডিটর নামে না; ছোট loader (`question-editor-loader.js`) প্রথম এডিটর খোলার সময় নামায় → [02-architecture.md](02-architecture.md#frontend-এর-বান্ডেল)।
 - **N+1 বন্ধ:** Student-এর "নিজের প্র্যাকটিস পরীক্ষা বানান"-এর ফাইনাল ভিউ (প্রশ্নপ্রতি অধ্যায়/টপিকের query) — `QueryCountTest`-এ পাহারা। লোকাল ও টেস্টে এখন `Model::preventLazyLoading()` চালু, তাই নতুন N+1 সাথে সাথে ধরা পড়ে।

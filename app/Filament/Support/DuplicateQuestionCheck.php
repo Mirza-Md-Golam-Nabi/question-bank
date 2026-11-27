@@ -99,10 +99,11 @@ class DuplicateQuestionCheck
         }
 
         $question = static::question(new Question(['question_type' => $get('question_type')]), $get);
+        $finder = DuplicateQuestionFinder::make();
 
-        return DuplicateQuestionFinder::make()->bestMatch(
+        return $finder->bestMatch(
             $question,
-            static::chapterQuestions($chapterId)->reject(fn (Question $other): bool => $record instanceof Question && $other->isVersionOf($record)),
+            static::chapterQuestionsLike($finder, $chapterId, [$question])->reject(fn (Question $other): bool => $record instanceof Question && $other->isVersionOf($record)),
         );
     }
 
@@ -154,7 +155,8 @@ class DuplicateQuestionCheck
             $get,
             new QuestionStimulus,
             fn (): Question => new Question(['question_type' => QuestionType::Mcq]),
-            static::chapterQuestions($chapterId)->reject(fn (Question $other): bool => $record?->getAttribute('stimulus_id') !== null && $other->stimulus_id === $record->stimulus_id),
+            fn (DuplicateQuestionFinder $finder, array $questions): Collection => static::chapterQuestionsLike($finder, $chapterId, $questions)
+                ->reject(fn (Question $other): bool => $record?->getAttribute('stimulus_id') !== null && $other->stimulus_id === $record->stimulus_id),
         );
     }
 
@@ -185,7 +187,7 @@ class DuplicateQuestionCheck
             $get,
             new BoardMcqStimulus,
             fn (): BoardMcqQuestion => new BoardMcqQuestion,
-            $paper->duplicateCandidates(QuestionType::Mcq)->reject(fn (Model $other): bool => $record?->getAttribute('stimulus_id') !== null && $other->getAttribute('stimulus_id') === $record->getAttribute('stimulus_id')),
+            fn (): Collection => $paper->duplicateCandidates(QuestionType::Mcq)->reject(fn (Model $other): bool => $record?->getAttribute('stimulus_id') !== null && $other->getAttribute('stimulus_id') === $record->getAttribute('stimulus_id')),
         );
     }
 
@@ -194,24 +196,28 @@ class DuplicateQuestionCheck
      * candidates, said for which question it is.
      *
      * @param  Closure(): Model  $newQuestion
-     * @param  Collection<int, Model>  $candidates
+     * @param  Closure(DuplicateQuestionFinder, list<Model>): Collection<int, Model>  $candidates  What the group's questions are compared against, read once.
      */
-    protected static function groupMatch(Get $get, Model $stimulus, Closure $newQuestion, Collection $candidates): ?DuplicateMatch
+    protected static function groupMatch(Get $get, Model $stimulus, Closure $newQuestion, Closure $candidates): ?DuplicateMatch
     {
         $stimulus->text = (string) QuestionFormSchema::resolvePreviewHtml($get('question_text'));
         $finder = DuplicateQuestionFinder::make();
 
-        foreach (array_values($get('questions') ?? []) as $index => $item) {
-            if (blank($item['question_text'] ?? null)) {
-                continue;
-            }
-
-            $question = $newQuestion()->forceFill([
+        $questions = collect(array_values($get('questions') ?? []))
+            ->filter(fn (array $item): bool => filled($item['question_text'] ?? null))
+            ->map(fn (array $item): Model => $newQuestion()->forceFill([
                 'question_text' => QuestionFormSchema::resolvePreviewHtml($item['question_text']),
                 'options' => QuestionFormData::storedOptions($item['options'] ?? []),
-            ])->setRelation('stimulus', $stimulus)->setRelation('cqParts', collect());
+            ])->setRelation('stimulus', $stimulus)->setRelation('cqParts', collect()));
 
-            if ($match = $finder->bestMatch($question, $candidates)) {
+        if ($questions->isEmpty()) {
+            return null;
+        }
+
+        $others = $candidates($finder, $questions->values()->all());
+
+        foreach ($questions as $index => $question) {
+            if ($match = $finder->bestMatch($question, $others)) {
                 return $match->about(__('Question :number', ['number' => $index + 1]));
             }
         }
@@ -236,6 +242,29 @@ class DuplicateQuestionCheck
 
         return $question->setRelation('cqParts', $isMcq ? collect() : collect(QuestionFormData::cqPartRows($get('cq_parts')) ?? [])
             ->map(fn (array $part): Model => (new $partModel)->forceFill(['part_text' => QuestionFormSchema::resolvePreviewHtml($part['part_text'])])));
+    }
+
+    /**
+     * The chapter's questions a form's question (or the questions of its
+     * stimulus group) can be a duplicate of: only those of its type with a
+     * fingerprint near one of theirs, or with none yet
+     * (Question::scopeFingerprintNear()) — so a big chapter is not read
+     * whole on every save. All of them share one type.
+     *
+     * @param  list<Model>  $questions
+     * @return Collection<int, Question>
+     */
+    protected static function chapterQuestionsLike(DuplicateQuestionFinder $finder, int $chapterId, array $questions): Collection
+    {
+        return Question::query()
+            ->duplicateCandidatesIn($chapterId, Auth::user())
+            ->where('question_type', $questions[0]->question_type)
+            ->fingerprintNear(array_map(function (Model $question) use ($finder): array {
+                $fingerprint = $finder->fingerprint($question);
+
+                return ['guard' => $fingerprint['guard'], 'sizeRange' => $finder->sizeRange($fingerprint['size'])];
+            }, $questions))
+            ->get();
     }
 
     /**

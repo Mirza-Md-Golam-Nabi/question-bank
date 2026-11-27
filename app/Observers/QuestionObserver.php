@@ -53,7 +53,7 @@ class QuestionObserver
     public function created(Question $question): void
     {
         if ($question->duplicate_status === DuplicateCheckStatus::Checking) {
-            QuestionDuplicateScreening::queue($question);
+            QuestionDuplicateScreening::queueNew($question);
         }
     }
 

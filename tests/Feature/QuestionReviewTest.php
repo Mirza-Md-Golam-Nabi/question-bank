@@ -6,12 +6,18 @@ use App\Filament\Support\QuestionReviewActions;
 use App\Filament\Teacher\Resources\Questions\Pages\ListQuestions as TeacherListQuestions;
 use App\Models\Chapter;
 use App\Models\Question;
+use App\Models\QuestionRate;
 use App\Models\QuestionStimulus;
+use App\Models\StaffEarning;
+use App\Models\StaffProfile;
 use App\Models\User;
 use App\Services\QuestionImportText;
 use Database\Seeders\RoleSeeder;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 
 use function Pest\Livewire\livewire;
 
@@ -93,6 +99,41 @@ describe('approving many at once', function () {
         expect($result)->toBe(['approved' => 1, 'duplicates' => 1])
             ->and($lookalike->refresh()->status)->toBe(QuestionStatus::Pending)
             ->and($other->refresh()->status)->toBe(QuestionStatus::Approved);
+    });
+
+    it('pays each Staff member their own subject\'s rate, reading writers, subjects and rates once for the whole batch', function () {
+        $otherChapter = Chapter::factory()->create();
+        QuestionRate::factory()->create(['subject_id' => null, 'rate_amount' => 5, 'effective_from' => now()->subYear()]);
+        QuestionRate::factory()->create(['subject_id' => $otherChapter->classSubject->subject_id, 'rate_amount' => 9, 'effective_from' => now()->subYear()]);
+        [$staff, $otherStaff] = User::factory()->staff()->count(2)->create();
+        $make = function (User $writer, Chapter $chapter, int $count): Collection {
+            $this->actingAs($writer);
+            $made = Question::factory()->for($chapter)->count($count)->create(['created_by' => $writer->id]);
+            $this->actingAs($this->admin);
+
+            return $made;
+        };
+        $queriesFor = function (int $each) use ($make, $staff, $otherStaff, $otherChapter): int {
+            $ids = $make($staff, $this->chapter, $each)->merge($make($otherStaff, $otherChapter, $each))
+                ->merge($make($this->teacher, $this->chapter, $each))->pluck('id');
+            $questions = Question::query()->whereKey($ids)->get();
+            $reads = 0;
+            DB::listen(function (QueryExecuted $query) use (&$reads): void {
+                $reads += (int) preg_match('/^select .* from "(users|chapters|class_subjects|question_rates|staff_profiles)"/', $query->sql);
+            });
+
+            QuestionReviewActions::approveMany($questions, $this->admin);
+
+            return tap($reads, fn () => DB::getEventDispatcher()->forget(QueryExecuted::class));
+        };
+
+        expect($queriesFor(1))->toBe($queriesFor(3));
+
+        $earnings = StaffEarning::query()->get();
+        expect($earnings)->toHaveCount(8)
+            ->and($earnings->where('staff_id', $staff->id)->pluck('amount')->map(fn ($amount) => (float) $amount)->unique()->all())->toBe([5.0])
+            ->and($earnings->where('staff_id', $otherStaff->id)->pluck('amount')->map(fn ($amount) => (float) $amount)->unique()->values()->all())->toBe([9.0])
+            ->and(StaffProfile::query()->where('user_id', $staff->id)->sole()->only(['total_questions_approved', 'total_earned']))->toEqual(['total_questions_approved' => 4, 'total_earned' => 20]);
     });
 
     it('approves a stimulus group once, as one', function () {

@@ -81,20 +81,37 @@ final class QuestionDuplicateScreening
     }
 
     /**
-     * Puts a question back to "checking" and has it checked on the queue,
-     * once whatever it is being saved with is saved.
+     * Called whenever what a question asks or answers changes: forgets its
+     * fingerprint — so that, until the check gives it a new one, every
+     * duplicate lookup reads it (Question::scopeFingerprintNear()) — puts it
+     * back to "checking" and has it checked on the queue, once whatever it
+     * is being saved with is saved.
      */
     public static function queue(Question $question): void
     {
-        if (! self::isChecked($question)) {
-            return;
+        $isChecked = self::isChecked($question);
+        $changes = ['duplicate_guard' => null, 'duplicate_size' => null];
+
+        if ($isChecked && $question->duplicate_status !== DuplicateCheckStatus::Checking) {
+            $changes['duplicate_status'] = DuplicateCheckStatus::Checking;
         }
 
-        if ($question->duplicate_status !== DuplicateCheckStatus::Checking) {
-            $question->newQuery()->whereKey($question->id)->update(['duplicate_status' => DuplicateCheckStatus::Checking]);
-            $question->forceFill(['duplicate_status' => DuplicateCheckStatus::Checking])->syncOriginalAttribute('duplicate_status');
-        }
+        // Always written: the copy in hand may be older than a check that
+        // has fingerprinted the row since.
+        $question->newQuery()->whereKey($question->id)->update($changes);
+        $question->forceFill($changes)->syncOriginalAttributes(array_keys($changes));
 
+        if ($isChecked) {
+            ScreenQuestionForDuplicates::dispatch($question->id)->afterCommit();
+        }
+    }
+
+    /**
+     * Has a question just written checked on the queue — it starts out
+     * "checking" and without a fingerprint, so there is nothing to forget.
+     */
+    public static function queueNew(Question $question): void
+    {
         ScreenQuestionForDuplicates::dispatch($question->id)->afterCommit();
     }
 

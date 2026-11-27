@@ -14,6 +14,7 @@ use App\Models\Concerns\HasMcqOptions;
 use App\Models\Concerns\SharesStimulus;
 use App\Observers\QuestionObserver;
 use App\Services\QuestionDifficultyTracker;
+use App\Support\StaffEarningLookups;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
@@ -179,6 +180,29 @@ class Question extends Model
     }
 
     /**
+     * The questions that can be a duplicate of any of these fingerprints
+     * (DuplicateQuestionFinder::fingerprint(), sizeRange()) — the same
+     * guard and a size in range, through one index — and every question
+     * not fingerprinted yet: a new one, or one changed since its last check
+     * (QuestionDuplicateScreening::queue() forgets its fingerprint), so
+     * none is ever missed for a fingerprint gone stale.
+     *
+     * @param  list<array{guard: string, sizeRange: array{0: int, 1: int}}>  $fingerprints
+     */
+    public function scopeFingerprintNear(Builder $query, array $fingerprints): Builder
+    {
+        return $query->where(function (Builder $query) use ($fingerprints): void {
+            foreach ($fingerprints as $fingerprint) {
+                $query->orWhere(fn (Builder $query) => $query
+                    ->where('duplicate_guard', $fingerprint['guard'])
+                    ->whereBetween('duplicate_size', $fingerprint['sizeRange']));
+            }
+
+            $query->orWhereNull('duplicate_guard');
+        });
+    }
+
+    /**
      * What a question is checked against in the background
      * (QuestionDuplicateScreening): the chapter's settled current questions
      * of its type, but a School's own and rejected ones — every one of them,
@@ -192,9 +216,7 @@ class Question extends Model
     {
         return $query->where('chapter_id', $question->chapter_id)
             ->where('question_type', $question->question_type)
-            ->where(fn (Builder $query) => $query
-                ->where(fn (Builder $query) => $query->where('duplicate_guard', $guard)->whereBetween('duplicate_size', $sizeRange))
-                ->orWhereNull('duplicate_guard'))
+            ->fingerprintNear([['guard' => $guard, 'sizeRange' => $sizeRange]])
             ->where('is_latest', true)
             ->where('is_private', false)
             ->where('duplicate_status', DuplicateCheckStatus::Clear)
@@ -221,6 +243,20 @@ class Question extends Model
     public function firstVersionId(): int
     {
         return $this->parent_id ?? $this->id;
+    }
+
+    /**
+     * SQL saying the row `$version` is a version of the question in row
+     * `$question` (the two tables' aliases) — said so that the database
+     * looks `$version` up by its id or its parent_id through their indexes,
+     * which "coalesce(v.parent_id, v.id) = …" would not let it do: the
+     * first version's own id, or a later version's parent.
+     */
+    public static function sameQuestionSql(string $version, string $question): string
+    {
+        $firstVersion = "coalesce({$question}.parent_id, {$question}.id)";
+
+        return "({$version}.id = {$firstVersion} or {$version}.parent_id = {$firstVersion})";
     }
 
     /**
@@ -293,7 +329,7 @@ class Question extends Model
         $examsOfAnyVersion = fn () => DB::table('exam_questions')
             ->join('exams', 'exams.id', '=', 'exam_questions.exam_id')
             ->join('questions as versions', 'versions.id', '=', 'exam_questions.question_id')
-            ->whereRaw('coalesce(versions.parent_id, versions.id) = coalesce(questions.parent_id, questions.id)');
+            ->whereRaw(self::sameQuestionSql('versions', 'questions'));
 
         return $query
             ->where('questions.created_by', $school->id)
@@ -467,8 +503,13 @@ class Question extends Model
      * approved on its own record (its log, a Staff member's pay per
      * question), never twice.
      */
-    public function approve(User $approver): void
+    /**
+     * @param  StaffEarningLookups|null  $lookups  Shared by a batch of approvals (QuestionReviewActions::approveMany()), so what paying the writer reads is read once.
+     */
+    public function approve(User $approver, ?StaffEarningLookups $lookups = null): void
     {
+        $lookups ??= new StaffEarningLookups;
+
         $this->ensureNotPrivate();
 
         // As it is now — the check runs apart from whoever holds this copy.
@@ -476,9 +517,9 @@ class Question extends Model
             throw new LogicException('A question waiting on the duplicate check is not approved.');
         }
 
-        DB::transaction(function () use ($approver) {
+        DB::transaction(function () use ($approver, $lookups) {
             foreach ($this->groupToReview(QuestionStatus::Approved) as $question) {
-                $question->approveAlone($approver);
+                $question->approveAlone($approver, $lookups);
             }
         });
     }
@@ -494,7 +535,7 @@ class Question extends Model
         }
     }
 
-    private function approveAlone(User $approver): void
+    private function approveAlone(User $approver, StaffEarningLookups $lookups): void
     {
         $this->markApproved($approver);
 
@@ -503,7 +544,7 @@ class Question extends Model
             'performed_by' => $approver->id,
         ]);
 
-        $this->recordStaffEarningIfOwnerIsStaff();
+        $this->recordStaffEarningIfOwnerIsStaff($lookups);
     }
 
     /**
@@ -536,28 +577,22 @@ class Question extends Model
      * time (a later rate change must never alter this entry). Teacher-owned
      * questions never earn anything.
      */
-    private function recordStaffEarningIfOwnerIsStaff(): void
+    private function recordStaffEarningIfOwnerIsStaff(StaffEarningLookups $lookups): void
     {
-        // Read here, not from a loaded relation: a list loads only the
-        // creator's name, and without the role no one would be paid.
-        $creator = $this->creator()->first();
+        $creator = $lookups->writer($this->created_by);
 
-        if ($creator->role !== UserRole::Staff) {
+        if ($creator?->role !== UserRole::Staff) {
             return;
         }
 
-        // One query for the subject, not chapter then class-subject.
-        $subjectId = ClassSubject::query()
-            ->whereKey(Chapter::query()->whereKey($this->chapter_id)->select('class_subject_id'))
-            ->value('subject_id');
-        $amount = QuestionRate::rateFor($subjectId);
+        $amount = $lookups->rateForChapter($this->chapter_id);
 
         $this->staffEarnings()->create([
             'staff_id' => $this->created_by,
             'amount' => $amount,
         ]);
 
-        StaffProfile::firstOrCreateFor($creator)->incrementEarnings($amount);
+        $lookups->profileOf($creator)->incrementEarnings($amount);
     }
 
     /**
