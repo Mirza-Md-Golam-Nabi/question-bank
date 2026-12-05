@@ -23,12 +23,19 @@ if (dataElement) {
     const controls = [...document.querySelectorAll('[data-setting]')];
     const nameIds = Object.keys(data.institutionNames ?? {}).map(Number);
 
-    // Never chosen yet: the first (free) name. A name no longer usable: none.
-    if (settings.institution_name_id === null) {
-        settings.institution_name_id = nameIds[0] ?? 0;
-    } else if (settings.institution_name_id !== 0 && !nameIds.includes(settings.institution_name_id)) {
-        settings.institution_name_id = 0;
-    }
+    // The name printed. The saved choice is only a wish and is never
+    // rewritten here: never chosen yet (null) = the first (free) name, even
+    // one added later; a name not usable now (expired) = none, until it is
+    // again. 0 = the user chose "Do not print".
+    const printedNameId = () => {
+        const chosen = settings.institution_name_id;
+
+        if (chosen === null) {
+            return nameIds[0] ?? 0;
+        }
+
+        return nameIds.includes(chosen) ? chosen : 0;
+    };
 
     const instructionsOf = (key) => settings[key] ?? data.defaultInstructions[key] ?? '';
 
@@ -51,7 +58,7 @@ if (dataElement) {
         for (const control of controls) {
             const value = control.dataset.setting.endsWith('_instructions')
                 ? instructionsOf(control.dataset.setting)
-                : settings[control.dataset.setting];
+                : (control.dataset.setting === 'institution_name_id' ? printedNameId() : settings[control.dataset.setting]);
 
             if (control.dataset.value !== undefined) {
                 control.setAttribute('aria-pressed', String(String(value) === control.dataset.value));
@@ -120,9 +127,10 @@ if (dataElement) {
         }
 
         // The name and its logo — on every sheet of an OMR paper.
-        const name = data.institutionNames?.[settings.institution_name_id] ?? '';
+        const nameId = printedNameId();
+        const name = data.institutionNames?.[nameId] ?? '';
         // The logo goes with its name: never without it.
-        const logoUrl = name !== '' && settings.show_logo ? (data.institutionLogos?.[settings.institution_name_id] ?? '') : '';
+        const logoUrl = name !== '' && settings.show_logo ? (data.institutionLogos?.[nameId] ?? '') : '';
         for (const brand of paper.querySelectorAll('[data-print-brand]')) {
             const institution = brand.querySelector('[data-print-institution]');
             institution.textContent = name;
@@ -164,8 +172,28 @@ if (dataElement) {
         const footer = !omrFrame && (settings.footer_text ?? '').trim() !== '' ? marginBox('bottom-left', cssString(settings.footer_text)) : '';
         pageRule.textContent = `@page { size: ${page.size}; margin: ${margin};${pageNumber}${header}${footer} }`;
 
+        // Last: the name's room and size follow every setting above.
+        fitOmrNames();
         fitToScreen();
     };
+
+    // The OMR sheet's institution name is on one line: a name wider than its
+    // room (beside the logo) is made just small enough to fit, never larger
+    // than the "Name size" setting — wrapped, it would push the heading's
+    // words off the sheet's heading.
+    const fitOmrNames = () => {
+        for (const name of paper.querySelectorAll('.qb-omr-heading [data-print-institution]')) {
+            name.style.fontSize = '';
+            if (name.hidden || name.scrollWidth <= name.clientWidth) {
+                continue;
+            }
+            const size = parseFloat(getComputedStyle(name).fontSize);
+            name.style.fontSize = `${Math.floor(size * (name.clientWidth / name.scrollWidth) * 10) / 10}px`;
+        }
+    };
+
+    // The name's width is known only once its font has loaded.
+    document.fonts?.ready.then(fitOmrNames);
 
     // The paper keeps its real width, so its columns look as they will on
     // paper; a screen narrower than that shows it smaller.

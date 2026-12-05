@@ -131,6 +131,8 @@
             --qb-omr-pink: #fbdcdc;
             /* How much bigger the words are than on A4 — on A5 the frame is printed smaller, its words not as much. */
             --qb-omr-text: 1;
+            /* The same for the number grids' titles, whose boxes are narrow: on A5 only a little bigger. */
+            --qb-omr-grid-text: 1;
 
             position: relative;
             margin: 0 auto;
@@ -147,6 +149,7 @@
         .qb-paper[data-omr-scale] .qb-omr-frame {
             zoom: var(--qb-omr-scale);
             --qb-omr-text: 1.2;
+            --qb-omr-grid-text: 1.05;
         }
 
         .qb-omr-frame > *,
@@ -168,12 +171,15 @@
          * The heading is the only part of the sheet the "Text" settings
          * change: its words follow the font size (--qb-omr-font, kept within
          * what fits the heading) and its lines the alignment (--qb-omr-align).
-         * It never spills over the code cells above or the questions below.
+         * It never spills over the code cells above or the questions below:
+         * it is cut at its box — at the top 2mm outside it, room for the
+         * Bangla vowel signs that rise above a tight line (the name's), still
+         * clear of the code cells (3.4mm above).
          */
         .qb-omr-heading {
             --qb-omr-heading-text: calc(var(--qb-omr-text) * clamp(0.8, var(--qb-omr-font, 1), 1.15));
 
-            overflow: hidden;
+            clip-path: inset(-2mm 0 0 0);
             display: flex;
             flex-direction: column;
             align-items: var(--qb-omr-align, center);
@@ -183,16 +189,60 @@
             text-align: var(--qb-text-align, center);
         }
 
-        .qb-omr-heading .qb-paper-brand {
-            justify-content: var(--qb-omr-align, center);
+        /* Never squeezed when it is too much: squeezed, a part's words would spill over the part above and below. */
+        .qb-omr-heading > * {
+            flex-shrink: 0;
         }
 
-        .qb-omr-heading .qb-paper-logo {
-            max-height: 14mm;
+        /*
+         * The name and the heading under it, always in the middle (the
+         * alignment setting moves only the lines below), the logo (if
+         * printed) to the left of them — taken out of the line, with as much
+         * room kept on the right, so the heading never moves off the middle.
+         * The logo's position setting is not for the sheet.
+         */
+        .qb-omr-heading .qb-omr-brand {
+            position: relative;
+            flex-direction: column;
+            align-self: stretch;
+            align-items: center;
+            gap: 0.6mm;
+            text-align: center;
+            min-height: 12mm;
+            justify-content: center;
         }
 
+        .qb-omr-heading .qb-omr-brand:has(.qb-paper-logo:not([hidden])) {
+            padding-inline: 32mm;
+        }
+
+        .qb-omr-heading .qb-omr-brand .qb-paper-logo {
+            position: absolute;
+            top: 50%;
+            left: 0;
+            max-width: 30mm;
+            max-height: 16mm;
+            transform: translateY(-50%);
+        }
+
+        /*
+         * The largest words on the sheet: as the "Name size" setting says, up
+         * to what the heading's room holds — always on one line, made smaller
+         * by print-settings.js (fitOmrNames) when a long name is wider than
+         * the room beside the logo.
+         */
         .qb-omr-heading .qb-paper-institution {
+            font-size: min(var(--qb-institution-size), calc(7.5mm * var(--qb-omr-heading-text)));
             line-height: 1.1;
+            white-space: nowrap;
+            max-width: 100%;
+        }
+
+        /* The heading: under the name, above the rest. */
+        .qb-omr-exam-title {
+            font-size: calc(4.2mm * var(--qb-omr-heading-text));
+            font-weight: 700;
+            line-height: 1.15;
         }
 
         .qb-omr-exam {
@@ -215,7 +265,7 @@
         }
 
         .qb-omr-warning {
-            padding: 0.6mm 3mm;
+            padding: 2.0mm 5mm;
             background: #111827;
             color: #fff;
             font-size: calc(3.1mm * var(--qb-omr-heading-text));
@@ -262,7 +312,7 @@
             align-items: center;
             justify-content: center;
             border: 0.3mm solid #111827;
-            font-size: calc(2.7mm * var(--qb-omr-text));
+            font-size: calc(3.4mm * var(--qb-omr-grid-text));
             font-weight: 700;
             line-height: 1;
             text-align: center;
@@ -272,8 +322,11 @@
             width: calc(var(--qb-omr-roll-digits, {{ App\Support\OmrSheet::ROLL_DIGITS }}) * var(--qb-omr-pitch) + 0.3mm) !important;
         }
 
+        /* "Set code" in two lines in its narrow box, clear of its sides. */
         .qb-omr-grid[data-omr-grid='set'] .qb-omr-grid-title {
-            font-size: calc(2.1mm * var(--qb-omr-text));
+            padding: 0 0.6mm;
+            font-size: calc(3mm * var(--qb-omr-grid-text));
+            line-height: 1.05;
         }
 
         /* A digit's column: a box to write it in, then its circles on pink. */
@@ -328,8 +381,27 @@
             line-height: 1;
         }
 
+        /*
+         * A letter or digit stands higher in its line than its middle (more
+         * room under it in the font), so a centred line leaves it high in the
+         * circle: pushed down by what was measured (canvas measureText, Hind
+         * Siliguri) — Bangla ক–ঘ and digits ~0.12em, English ~0.07em; the
+         * Bangla ০ already sits in the middle.
+         */
+        .qb-omr-bubble:lang(bn) {
+            padding-top: 0.24em;
+        }
+
+        .qb-omr-bubble:lang(en) {
+            padding-top: 0.15em;
+        }
+
+        .qb-omr-bubble[data-omr-centred-glyph] {
+            padding-top: 0;
+        }
+
         .qb-omr-bubble--grid {
-            font-size: calc(2.1mm * var(--qb-omr-text));
+            font-size: calc(2.4mm * var(--qb-omr-text));
         }
 
         .qb-omr-number {

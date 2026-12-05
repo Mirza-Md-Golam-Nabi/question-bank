@@ -83,6 +83,8 @@
                 <input type="checkbox" role="switch" data-setting="show_logo" data-type="bool">
             </label>
 
+            {{-- On the OMR sheet the logo is always left of the heading. --}}
+            @unless ($isOmrSheet)
             <div class="qb-print-field" data-shown-with="show_logo">
                 <span>{{ __('Logo position') }}</span>
                 <div class="qb-print-choices">
@@ -91,6 +93,7 @@
                     @endforeach
                 </div>
             </div>
+            @endunless
 
             <label class="qb-print-field" data-shown-with="show_logo">
                 <span>{{ __('Logo size') }} <output data-output="logo_size" data-unit="mm"></output></span>

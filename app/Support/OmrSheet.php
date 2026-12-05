@@ -86,8 +86,6 @@ final class OmrSheet
 
     public const MAX_ROWS = 30;
 
-    public const MAX_ROW_PITCH = 9.0;
-
     public const NUMBER_WIDTH = 8.0;
 
     public const MIN_BUBBLE = 4.6;
@@ -97,13 +95,17 @@ final class OmrSheet
     /** The white between two circles of a question. */
     public const BUBBLE_GAP = 1.4;
 
-    /** The widest a question's circles stand apart — a column never stretches further. */
+    /** The widest a question's circles stand apart — what is left of the column is white on both sides of them. */
     public const MAX_OPTION_PITCH = 9.0;
 
-    public const COLUMN_PADDING = 2.0;
+    /** The least white on either side of a row's circles. */
+    public const COLUMN_PADDING = 1.0;
 
-    /** The least white between the two question columns: what is left of the area is shared out around them (pages()). */
+    /** The white between the two question columns, which share the rest of the area. */
     public const COLUMN_GAP = 2.0;
+
+    /** The most a row's pink stripe is taller than its circles. */
+    public const MAX_STRIPE_PADDING = 4.0;
 
     /** The right-hand side — number grids, then the boxes — just past the question area. */
     public const GRIDS_LEFT = 113.0;
@@ -111,13 +113,19 @@ final class OmrSheet
     public const GRIDS_WIDTH = 73.0;
 
     /** The number grids on the right: a title row, a row of boxes to write the digits in, then the circles. */
-    public const GRID_TITLE = 6.0;
+    public const GRID_TITLE = 8.5;
 
-    public const GRID_WRITE_ROW = 6.0;
+    public const GRID_WRITE_ROW = 8.0;
 
-    public const GRID_ROW_PITCH = 4.7;
+    /** The white above the first circle and below the last. */
+    public const GRID_PADDING = 1.0;
 
-    public const GRID_BUBBLE = 3.9;
+    public const GRID_ROW_PITCH = 5.2;
+
+    public const GRID_BUBBLE = 4.1;
+
+    /** The set code's four circles — never read, so roomier around their letters than the digits'. */
+    public const SET_BUBBLE = 5.0;
 
     public const ROLL_DIGITS = 6;
 
@@ -242,13 +250,13 @@ final class OmrSheet
      * The sheets, each with its questions where they sit — as many sheets
      * as the questions need. Always two columns: the first half of a
      * sheet's questions on the left, the rest on the right (21 → 11 and
-     * 10). A short paper gets fewer, roomier rows and bigger circles; a long
-     * one up to MAX_ROWS a column. The two columns sit like flex items with
-     * "justify-content: space-around": each as wide as its share (its
-     * circles at most MAX_OPTION_PITCH apart), the white left over the same
-     * on both sides of each — so twice that between them.
+     * 10), up to MAX_ROWS a column. The sheet is always filled: the rows
+     * share the whole height (a short paper gets fewer, roomier rows, with
+     * bigger circles and a taller stripe) and the two columns the whole
+     * width — a row's circles at most MAX_OPTION_PITCH apart, the white
+     * left over the same on both sides of them.
      *
-     * @return list<array{index: int, code: string, bubble: float, rowPitch: float, columns: list<array{x: float, width: float, rows: int}>, questions: list<array{number: int, key: string|null, question: Model|null, x: float, y: float, options: list<array{0: float, 1: float}>}>}>
+     * @return list<array{index: int, code: string, bubble: float, rowPitch: float, stripe: float, columns: list<array{x: float, width: float, rows: int}>, questions: list<array{number: int, key: string|null, question: Model|null, x: float, y: float, options: list<array{0: float, 1: float}>}>}>
      */
     public function pages(): array
     {
@@ -258,24 +266,27 @@ final class OmrSheet
             $count = $onPage->count();
             $rows = (int) ceil($count / self::COLUMNS);
 
-            $rowPitch = min(self::MAX_ROW_PITCH, (self::ROWS_BOTTOM - self::BODY_TOP - self::COLUMN_HEAD) / $rows);
-            $roomPerOption = ((self::QUESTIONS_WIDTH + self::COLUMN_GAP) / self::COLUMNS - self::COLUMN_GAP - self::NUMBER_WIDTH - self::COLUMN_PADDING) / $optionCount;
+            $rowPitch = (self::ROWS_BOTTOM - self::BODY_TOP - self::COLUMN_HEAD) / $rows;
+            $columnWidth = (self::QUESTIONS_WIDTH - (self::COLUMNS - 1) * self::COLUMN_GAP) / self::COLUMNS;
+            $optionsWidth = $columnWidth - self::NUMBER_WIDTH;
+            $roomPerOption = ($optionsWidth - 2 * self::COLUMN_PADDING) / $optionCount;
             $bubble = round(max(self::MIN_BUBBLE, min(self::MAX_BUBBLE, $rowPitch * 0.75, $roomPerOption - self::BUBBLE_GAP)), 2);
             $optionPitch = max($bubble + self::BUBBLE_GAP, min(self::MAX_OPTION_PITCH, $roomPerOption));
-            $columnWidth = self::NUMBER_WIDTH + $optionCount * $optionPitch + self::COLUMN_PADDING;
-            $around = max(0.0, (self::QUESTIONS_WIDTH - self::COLUMNS * $columnWidth) / (2 * self::COLUMNS));
-            $columnX = fn (int $column): float => self::QUESTIONS_LEFT + $around + $column * ($columnWidth + 2 * $around);
+            $stripe = min($rowPitch - 1, $bubble + min(self::MAX_STRIPE_PADDING, max(self::BUBBLE_GAP, ($rowPitch - $bubble) / 2)));
+            $columnX = fn (int $column): float => self::QUESTIONS_LEFT + $column * ($columnWidth + self::COLUMN_GAP);
 
-            $questions = $onPage->values()->map(function (array $entry, int $position) use ($rows, $rowPitch, $optionPitch, $columnX): array {
+            $questions = $onPage->values()->map(function (array $entry, int $position) use ($rows, $rowPitch, $optionPitch, $optionsWidth, $columnX): array {
                 $x = $columnX(intdiv($position, $rows));
                 $y = self::BODY_TOP + self::COLUMN_HEAD + ($position % $rows + 0.5) * $rowPitch;
+                // The row's circles in the middle of what the number leaves.
+                $firstOption = $x + self::NUMBER_WIDTH + ($optionsWidth - $entry['options'] * $optionPitch) / 2;
 
                 return [
                     ...$entry,
                     'x' => round($x, 2),
                     'y' => round($y, 2),
                     'options' => array_map(
-                        fn (int $option): array => [round($x + self::NUMBER_WIDTH + self::COLUMN_PADDING / 2 + ($option + 0.5) * $optionPitch, 2), round($y, 2)],
+                        fn (int $option): array => [round($firstOption + ($option + 0.5) * $optionPitch, 2), round($y, 2)],
                         range(0, $entry['options'] - 1),
                     ),
                 ];
@@ -286,6 +297,7 @@ final class OmrSheet
                 'code' => $this->pageCode($index),
                 'bubble' => $bubble,
                 'rowPitch' => round($rowPitch, 3),
+                'stripe' => round($stripe, 2),
                 // A sheet of a single question has nothing in its right column.
                 'columns' => array_map(fn (int $column): array => [
                     'x' => round($columnX($column), 2),
@@ -307,7 +319,7 @@ final class OmrSheet
     {
         $paper = $this->entries()->map(fn (array $entry): string => "{$entry['key']}:{$entry['options']}")->join(',');
 
-        return str_pad(decbin(crc32("omr|5|{$this->exam->id}|{$page}|{$paper}|{$this->questionCount()}|{$this->identity()->value}")), self::CODE_BITS, '0', STR_PAD_LEFT);
+        return str_pad(decbin(crc32("omr|7|{$this->exam->id}|{$page}|{$paper}|{$this->questionCount()}|{$this->identity()->value}")), self::CODE_BITS, '0', STR_PAD_LEFT);
     }
 
     /**
@@ -344,33 +356,37 @@ final class OmrSheet
      * number below. Only one of the roll and the registration number is read
      * — the one the exam tells students apart by (identityColumns()); the
      * others are there for the look of a familiar sheet. `labels` =
-     * 'digits' (0–9) or 'letters' (the option letters, as many as `rows`).
+     * 'digits' (0–9) or 'letters' (the option letters, as many as `rows`);
+     * `rowPitch` how far apart its circles stand down a column — the set
+     * code's four, never read, have more room than the digits', and are
+     * bigger (`bubble`); the registration number's stand taller apart,
+     * down to the boxes.
      *
-     * @return array<string, array{title: string, x: float, y: float, columns: int, pitch: float, rows: int, labels: string}>
+     * @return array<string, array{title: string, x: float, y: float, columns: int, pitch: float, rows: int, rowPitch: float, bubble: float, labels: string}>
      */
     public static function grids(): array
     {
         return [
-            'roll' => ['title' => 'Roll number', 'x' => self::GRIDS_LEFT, 'y' => self::BODY_TOP, 'columns' => self::ROLL_DIGITS, 'pitch' => 6.0, 'rows' => 10, 'labels' => 'digits'],
-            'set' => ['title' => 'Set code', 'x' => 153.5, 'y' => self::BODY_TOP, 'columns' => 1, 'pitch' => 7.0, 'rows' => 4, 'labels' => 'letters'],
-            'subject' => ['title' => 'Subject code', 'x' => 165.0, 'y' => self::BODY_TOP, 'columns' => 3, 'pitch' => 7.0, 'rows' => 10, 'labels' => 'digits'],
-            'registration' => ['title' => 'Registration number', 'x' => self::GRIDS_LEFT, 'y' => 115.0, 'columns' => 10, 'pitch' => 7.3, 'rows' => 10, 'labels' => 'digits'],
+            'roll' => ['title' => 'Roll number', 'x' => self::GRIDS_LEFT, 'y' => self::BODY_TOP, 'columns' => self::ROLL_DIGITS, 'pitch' => 6.0, 'rows' => 10, 'rowPitch' => self::GRID_ROW_PITCH, 'bubble' => self::GRID_BUBBLE, 'labels' => 'digits'],
+            'set' => ['title' => 'Set code', 'x' => 151.5, 'y' => self::BODY_TOP, 'columns' => 1, 'pitch' => 10.0, 'rows' => 4, 'rowPitch' => 7.0, 'bubble' => self::SET_BUBBLE, 'labels' => 'letters'],
+            'subject' => ['title' => 'Subject code', 'x' => 165.0, 'y' => self::BODY_TOP, 'columns' => 3, 'pitch' => 7.0, 'rows' => 10, 'rowPitch' => self::GRID_ROW_PITCH, 'bubble' => self::GRID_BUBBLE, 'labels' => 'digits'],
+            'registration' => ['title' => 'Registration number', 'x' => self::GRIDS_LEFT, 'y' => 125.5, 'columns' => 10, 'pitch' => 7.3, 'rows' => 10, 'rowPitch' => 7.0, 'bubble' => self::GRID_BUBBLE, 'labels' => 'digits'],
         ];
     }
 
     /**
      * A grid's circles: a column per digit, each with its circles' centres.
      *
-     * @param  array{x: float, y: float, columns: int, pitch: float, rows: int}  $grid
+     * @param  array{x: float, y: float, columns: int, pitch: float, rows: int, rowPitch: float}  $grid
      * @return list<list<array{0: float, 1: float}>>
      */
     public static function gridColumns(array $grid): array
     {
-        $firstRow = $grid['y'] + self::GRID_TITLE + self::GRID_WRITE_ROW + 0.6 + self::GRID_ROW_PITCH / 2;
+        $firstRow = $grid['y'] + self::GRID_TITLE + self::GRID_WRITE_ROW + self::GRID_PADDING + $grid['rowPitch'] / 2;
 
         return array_map(
             fn (int $column): array => array_map(
-                fn (int $row): array => [round($grid['x'] + ($column + 0.5) * $grid['pitch'], 2), round($firstRow + $row * self::GRID_ROW_PITCH, 2)],
+                fn (int $row): array => [round($grid['x'] + ($column + 0.5) * $grid['pitch'], 2), round($firstRow + $row * $grid['rowPitch'], 2)],
                 range(0, $grid['rows'] - 1),
             ),
             range(0, $grid['columns'] - 1),
@@ -380,11 +396,11 @@ final class OmrSheet
     /**
      * How tall a grid is, from its title to below its last circle.
      *
-     * @param  array{rows: int}  $grid
+     * @param  array{rows: int, rowPitch: float}  $grid
      */
     public static function gridHeight(array $grid): float
     {
-        return self::GRID_TITLE + self::GRID_WRITE_ROW + $grid['rows'] * self::GRID_ROW_PITCH + 1.2;
+        return self::GRID_TITLE + self::GRID_WRITE_ROW + 2 * self::GRID_PADDING + $grid['rows'] * $grid['rowPitch'];
     }
 
     /**
@@ -415,9 +431,8 @@ final class OmrSheet
     public static function boxes(): array
     {
         return [
-            ['label' => 'Signature of the room invigilator', 'x' => self::GRIDS_LEFT, 'y' => 178.0, 'width' => self::GRIDS_WIDTH, 'height' => 13.0, 'labelBefore' => false],
-            ['label' => 'Date', 'x' => self::GRIDS_LEFT, 'y' => 199.0, 'width' => self::GRIDS_WIDTH, 'height' => 11.0, 'labelBefore' => false],
-            ['label' => 'Name of the student', 'x' => self::GRIDS_LEFT, 'y' => 219.0, 'width' => self::GRIDS_WIDTH, 'height' => 13.0, 'labelBefore' => false],
+            ['label' => 'Signature of the room invigilator', 'x' => self::GRIDS_LEFT, 'y' => 217.0, 'width' => self::GRIDS_WIDTH, 'height' => 13.0, 'labelBefore' => false],
+            ['label' => 'Date', 'x' => self::GRIDS_LEFT, 'y' => 236.5, 'width' => self::GRIDS_WIDTH, 'height' => 11.0, 'labelBefore' => false],
             ['label' => 'Marks obtained', 'x' => 34.0, 'y' => 254.5, 'width' => 52.0, 'height' => 9.5, 'labelBefore' => true],
         ];
     }

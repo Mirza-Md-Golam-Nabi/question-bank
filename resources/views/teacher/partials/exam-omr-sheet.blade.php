@@ -53,20 +53,23 @@
             @endforeach
 
             <header class="qb-omr-heading" style="left: 10mm; top: {{ $mm(OmrSheet::HEADING_TOP) }}; width: {{ $mm(OmrSheet::WIDTH - 20) }}; height: {{ $mm(OmrSheet::HEADING_HEIGHT) }}">
-                <div class="qb-paper-brand" data-print-brand>
+                {{-- The institution's name, then the heading — the largest words on the sheet — with the logo to the left of them both. --}}
+                <div class="qb-paper-brand qb-omr-brand" data-print-brand>
                     <img class="qb-paper-logo" data-print-logo alt="" hidden>
                     <p class="qb-paper-institution" data-print-institution hidden></p>
+                    <p class="qb-omr-exam-title" data-print-part="exam_title">{{ $exam->title }}</p>
                 </div>
 
-                <p class="qb-omr-exam">
-                    <span data-print-part="exam_title">{{ $exam->title }}</span>
-                    @if ($exam->classSubject)
-                        <span data-print-part="class">{{ $exam->classSubject->academicClass->name }}</span>
-                    @endif
-                    @if ($exam->subject)
-                        <span data-print-part="subject">{{ $exam->subject->display_name }}</span>
-                    @endif
-                </p>
+                @if ($exam->classSubject || $exam->subject)
+                    <p class="qb-omr-exam">
+                        @if ($exam->classSubject)
+                            <span data-print-part="class">{{ $exam->classSubject->academicClass->name }}</span>
+                        @endif
+                        @if ($exam->subject)
+                            <span data-print-part="subject">{{ $exam->subject->display_name }}</span>
+                        @endif
+                    </p>
+                @endif
 
                 <p class="qb-omr-title">
                     {{ __('Answer sheet of the objective test') }}
@@ -88,12 +91,9 @@
             @endforeach
 
             @foreach ($page['questions'] as $question)
-                @php
-                    $column = $page['columns'][intdiv($loop->index, $page['columns'][0]['rows'])];
-                    $stripe = min($page['rowPitch'] - 1, $page['bubble'] + 1.4);
-                @endphp
-                <span class="qb-omr-stripe" style="left: {{ $mm($column['x'] + OmrSheet::NUMBER_WIDTH + 0.6) }}; top: {{ $mm($question['y'] - $stripe / 2) }}; width: {{ $mm($column['width'] - OmrSheet::NUMBER_WIDTH - 1.2) }}; height: {{ $mm($stripe) }}"></span>
-                <span class="qb-omr-number" style="left: {{ $mm($question['x']) }}; top: {{ $mm($question['y'] - $page['rowPitch'] / 2) }}; width: {{ $mm(OmrSheet::NUMBER_WIDTH) }}; height: {{ $mm($page['rowPitch']) }}; font-size: calc({{ $mm(min(3.6, $page['rowPitch'] * 0.55)) }} * var(--qb-omr-text))">{{ $digits((string) $question['number']) }}</span>
+                @php $column = $page['columns'][intdiv($loop->index, $page['columns'][0]['rows'])]; @endphp
+                <span class="qb-omr-stripe" style="left: {{ $mm($column['x'] + OmrSheet::NUMBER_WIDTH + 0.6) }}; top: {{ $mm($question['y'] - $page['stripe'] / 2) }}; width: {{ $mm($column['width'] - OmrSheet::NUMBER_WIDTH - 1.2) }}; height: {{ $mm($page['stripe']) }}"></span>
+                <span class="qb-omr-number" style="left: {{ $mm($question['x']) }}; top: {{ $mm($question['y'] - $page['rowPitch'] / 2) }}; width: {{ $mm(OmrSheet::NUMBER_WIDTH) }}; height: {{ $mm($page['rowPitch']) }}; font-size: calc({{ $mm(min(4.2, $page['rowPitch'] * 0.55)) }} * var(--qb-omr-text))">{{ $digits((string) $question['number']) }}</span>
                 @foreach ($question['options'] as $option => [$x, $y])
                     <span class="qb-omr-bubble"
                           style="left: {{ $mm($x - $page['bubble'] / 2) }}; top: {{ $mm($y - $page['bubble'] / 2) }}; width: {{ $mm($page['bubble']) }}; height: {{ $mm($page['bubble']) }}; font-size: calc({{ $mm($page['bubble'] * 0.55) }} * var(--qb-omr-text))">{{ QuestionDisplay::letter($option) }}</span>
@@ -111,8 +111,10 @@
                         <div @if ($key === 'roll') data-omr-roll-column="{{ $index }}" @endif>
                             <span class="qb-omr-grid-strip" style="left: {{ $mm($grid['x'] + $index * $grid['pitch']) }}; top: {{ $mm($grid['y'] + OmrSheet::GRID_TITLE) }}; width: {{ $mm($grid['pitch'] + 0.3) }}; height: {{ $mm(OmrSheet::gridHeight($grid) - OmrSheet::GRID_TITLE) }}; --qb-omr-write: {{ $mm(OmrSheet::GRID_WRITE_ROW) }}"></span>
                             @foreach ($circles as $row => [$x, $y])
-                                <span class="qb-omr-bubble qb-omr-bubble--grid"
-                                      style="left: {{ $mm($x - OmrSheet::GRID_BUBBLE / 2) }}; top: {{ $mm($y - OmrSheet::GRID_BUBBLE / 2) }}; width: {{ $mm(OmrSheet::GRID_BUBBLE) }}; height: {{ $mm(OmrSheet::GRID_BUBBLE) }}">{{ $gridLabel($grid, $gridLanguage, $row) }}</span>
+                                @php $label = $gridLabel($grid, $gridLanguage, $row); @endphp
+                                {{-- The Bangla ০ already sits in the middle of its line (exam-print's .qb-omr-bubble). --}}
+                                <span class="qb-omr-bubble qb-omr-bubble--grid" @if ($label === '০') data-omr-centred-glyph @endif
+                                      style="left: {{ $mm($x - $grid['bubble'] / 2) }}; top: {{ $mm($y - $grid['bubble'] / 2) }}; width: {{ $mm($grid['bubble']) }}; height: {{ $mm($grid['bubble']) }}">{{ $label }}</span>
                             @endforeach
                         </div>
                     @endforeach

@@ -105,7 +105,7 @@ describe('the sheet', function () {
         }
     });
 
-    it('gives a short paper fewer, roomier rows — thirty questions in two columns of fifteen', function () {
+    it('gives a short paper fewer, roomier rows filling the whole height — thirty questions in two columns of fifteen', function () {
         $questions = collect(range(1, 30))->map(fn (int $id): Question => (new Question)->forceFill([
             'id' => $id,
             'question_type' => 'mcq',
@@ -116,32 +116,41 @@ describe('the sheet', function () {
 
         expect(array_column($page['columns'], 'rows'))->toBe([15, 15])
             ->and($page['bubble'])->toBe(OmrSheet::MAX_BUBBLE)
-            ->and($page['rowPitch'])->toEqual(OmrSheet::MAX_ROW_PITCH);
+            ->and(OmrSheet::BODY_TOP + OmrSheet::COLUMN_HEAD + 15 * $page['rowPitch'])->toEqualWithDelta(OmrSheet::ROWS_BOTTOM, 0.05)
+            ->and($page['stripe'])->toBeGreaterThan($page['bubble'] + OmrSheet::BUBBLE_GAP)
+            ->and($page['stripe'])->toBeLessThan($page['rowPitch']);
     });
 
-    it('always puts the answers in two columns — the first half on the left — spaced around like flex items', function (int $count, array $rows) {
+    it('always puts the answers in two columns — the first half on the left — filling the whole width, the circles in the middle of each row', function (int $count, array $rows, int $options) {
         $questions = collect(range(1, $count))->map(fn (int $id): Question => (new Question)->forceFill([
             'id' => $id,
             'question_type' => 'mcq',
-            'options' => array_fill(0, 4, ['option' => 'a', 'image' => null, 'is_correct' => false]),
+            'options' => array_fill(0, $options, ['option' => 'a', 'image' => null, 'is_correct' => false]),
         ]));
 
         $page = (new OmrSheet($this->exam, $questions))->pages()[0];
         [$left, $right] = $page['columns'];
-        $before = $left['x'] - OmrSheet::QUESTIONS_LEFT;
-        $after = OmrSheet::QUESTIONS_LEFT + OmrSheet::QUESTIONS_WIDTH - ($right['x'] + $right['width']);
 
         expect(array_column($page['columns'], 'rows'))->toBe($rows)
-            ->and($before)->toBeGreaterThan(0.0)
-            ->and($after)->toEqualWithDelta($before, 0.05)
-            // "space-around": twice the white between the columns as at either edge.
-            ->and($right['x'] - ($left['x'] + $left['width']))->toEqualWithDelta(2 * $before, 0.05)
+            ->and($left['x'])->toEqual(OmrSheet::QUESTIONS_LEFT)
+            ->and($right['x'] + $right['width'])->toEqualWithDelta(OmrSheet::QUESTIONS_LEFT + OmrSheet::QUESTIONS_WIDTH, 0.05)
+            ->and($right['x'] - ($left['x'] + $left['width']))->toEqualWithDelta(OmrSheet::COLUMN_GAP, 0.05)
             ->and($page['questions'][$rows[0]]['x'])->toEqual($right['x'])
             ->and(OmrSheet::GRIDS_LEFT - (OmrSheet::QUESTIONS_LEFT + OmrSheet::QUESTIONS_WIDTH))->toBeLessThanOrEqual(3.0);
+
+        // As much white before a row's first circle as after its last.
+        foreach ([$page['questions'][0], $page['questions'][$rows[0]]] as $question) {
+            $column = $question['x'] === $left['x'] ? $left : $right;
+            $before = $question['options'][0][0] - ($column['x'] + OmrSheet::NUMBER_WIDTH);
+            $after = $column['x'] + $column['width'] - end($question['options'])[0];
+
+            expect($before)->toEqualWithDelta($after, 0.05)
+                ->and($before)->toBeGreaterThan($page['bubble'] / 2);
+        }
     })->with([
-        'twenty' => [20, [10, 10]],
-        'twenty-one' => [21, [11, 10]],
-        'four' => [4, [2, 2]],
+        'twenty' => [20, [10, 10], 4],
+        'twenty-one' => [21, [11, 10], 4],
+        'four, two options' => [4, [2, 2], 2],
     ]);
 
     it('keeps the number grids and boxes inside the frame, clear of each other and of the corner squares', function () {
