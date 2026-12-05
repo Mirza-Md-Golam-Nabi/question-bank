@@ -38,9 +38,9 @@ class AnswerKeyQuestion extends Model
 
     /**
      * Question `$number` of a key with `$optionCount` options, `$correct`
-     * (0 = the first) being right.
+     * (0 = the first) being right — none on a blank OMR sheet.
      */
-    public static function numbered(int $number, int $optionCount, int $correct, float $marks): self
+    public static function numbered(int $number, int $optionCount, ?int $correct, float $marks): self
     {
         return (new self)->forceFill([
             'id' => $number,

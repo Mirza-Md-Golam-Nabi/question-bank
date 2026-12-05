@@ -130,7 +130,7 @@ CQ-র চার অংশ: `question_id`, `part_type`, `part_order`, `part_text
 | `negative_marks` (nullable) | প্রতি ভুল MCQ উত্তরে কাটা নম্বর; ফাঁকা = নেগেটিভ মার্কিং নেই (শুধু অনলাইনে নেওয়া পরীক্ষায়) |
 | `no_answer_marking` | প্রশ্নপত্রের সঠিক উত্তরহীন MCQ-র নম্বর (`NoAnswerMarking`): `excluded` (পূর্ণমান থেকে বাদ, ডিফল্ট) / `full_marks` (সবাইকে পূর্ণ নম্বর) |
 | `max_participants` (nullable) | সর্বোচ্চ কতজন পরীক্ষাটা শুরু করতে পারে — সেভের সময় Teacher-এর plan থেকে; ফাঁকা = সীমা নেই |
-| `exam_type` | `teacher_exam` / `self_practice` |
+| `exam_type` | `teacher_exam` / `self_practice` / `omr_check` (OMR চেক) / `blank_omr_sheet` (সাধারণ OMR শীট) — শেষের দুটো প্রশ্নহীন (`ExamType::questionless()`) |
 | `generation_mode` | `manual` / `auto` / `mistakes` / `past_paper` |
 | `delivery_mode` | `online` / `offline` / `both` |
 | `subject_id`, `class_subject_id` (nullable) | পুরনো পরীক্ষায় `class_subject_id` ফাঁকা থাকতে পারে; নতুন self-practice-এও এখন থাকে। ভর্তি পরীক্ষার পেপারের পরীক্ষায় দুটোই ফাঁকা |
@@ -138,7 +138,7 @@ CQ-র চার অংশ: `question_id`, `part_type`, `part_order`, `part_text
 | `duration_minutes`, `start_time`, `end_time` | |
 | `total_marks` | অনলাইনে নেওয়া পরীক্ষায় শুধু অনলাইনের প্রশ্নগুলোর; `recalculateTotalMarks()` বসায় |
 | `mcq_marks` (nullable) | শুধু-প্রিন্ট পরীক্ষার MCQ-র নম্বর — স্ক্যান করা OMR খাতা যার মধ্যে নম্বর পায় (`total_marks`-এ CQ-ও থাকে); অন্য পরীক্ষায় ফাঁকা = `total_marks`। পড়া `Exam::scoredMarks()` / `SCORED_MARKS_SQL` |
-| `answer_key` (json, nullable) | শুধু OMR চেকের (`exam_type = omr_check`) উত্তরমালা: `{options, marks, answers: [০ = প্রথম অপশন, …]}` — `Exam::answerKey()`, তা থেকে প্রশ্ন `answerKeyQuestions()` ([06-exams.md](06-exams.md#omr-চেক-প্রশ্ন-ছাড়া-শুধু-উত্তরমালা)) |
+| `answer_key` (json, nullable) | শুধু OMR চেকের (`exam_type = omr_check`) উত্তরমালা: `{options, marks, answers: [০ = প্রথম অপশন, …]}`; সাধারণ OMR শীটের (`blank_omr_sheet`) শুধু `{options, questions}` — `Exam::answerKey()`, তা থেকে প্রশ্ন `answerKeyQuestions()` ([06-exams.md](06-exams.md#omr-চেক-প্রশ্ন-ছাড়া-শুধু-উত্তরমালা)) |
 | `omr_identity` | স্ক্যান করা OMR শীটে ছাত্র কোন নম্বরে চেনা: `roll` (ডিফল্ট) / `registration` (`App\Enums\OmrIdentity`) |
 | `omr_questions` (nullable) | OMR শীটে কয়টা প্রশ্নের ঘর (Teacher-এর বাছা; ১ থেকে যেকোনো সংখ্যা — MCQ-র কম হলে শেষের প্রশ্নগুলো শীটে থাকে না, বাড়তি ঘর ফাঁকা ও পড়া হয় না); ফাঁকা = প্রশ্নপত্রের MCQ যত। `App\Support\OmrSheet::questionCount()` / `saveQuestionCount()` |
 | `status` | `draft` / `published` / … |

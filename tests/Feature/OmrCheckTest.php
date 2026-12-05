@@ -58,7 +58,7 @@ describe('making an OMR check', function () {
         $check = ($this->makeCheck)(['marks' => 2]);
 
         expect($check->exam_type)->toBe(ExamType::OmrCheck)
-            ->and($check->answerKey())->toBe(['options' => 4, 'marks' => 2.0, 'answers' => [0, 2, 1, 3, 0]])
+            ->and($check->answerKey())->toBe(['options' => 4, 'marks' => 2.0, 'questions' => 5, 'answers' => [0, 2, 1, 3, 0]])
             ->and($check->questions()->count())->toBe(0)
             ->and($check->scoredMarks())->toBe(10.0)
             ->and($check->subscription_id)->toBeNull()

@@ -207,7 +207,7 @@ class Exam extends Model
      */
     public function onlineItems(): EloquentCollection
     {
-        if ($this->isOmrCheck()) {
+        if ($this->isQuestionless()) {
             return $this->answerKeyQuestions();
         }
 
@@ -249,7 +249,7 @@ class Exam extends Model
      */
     public function printedItems(): EloquentCollection
     {
-        if ($this->isOmrCheck()) {
+        if ($this->isQuestionless()) {
             return $this->answerKeyQuestions();
         }
 
@@ -276,26 +276,59 @@ class Exam extends Model
     }
 
     /**
+     * Whether this is a blank OMR sheet (CLAUDE.md rule 10.12): only rows to
+     * print, no answer key — printed in bulk and scanned on any of its
+     * owner's OMR checks (OmrSheet::scannerLayout()), never on its own.
+     */
+    public function isBlankOmrSheet(): bool
+    {
+        return $this->exam_type === ExamType::BlankOmrSheet;
+    }
+
+    /**
+     * Whether this has no questions of its own, only OMR sheet rows made
+     * from `answer_key` (answerKeyQuestions()) — an OMR check or a blank
+     * OMR sheet.
+     */
+    public function isQuestionless(): bool
+    {
+        return in_array($this->exam_type, ExamType::questionless(), true);
+    }
+
+    /**
+     * Everything but OMR checks and blank OMR sheets: the exams with
+     * questions, which the exams list and dashboards show.
+     */
+    public function scopeExceptQuestionless(Builder $query): Builder
+    {
+        return $query->whereNotIn('exam_type', ExamType::questionless());
+    }
+
+    /**
      * An OMR check's answer key: how many options each question has, the
-     * marks of a right answer, and each question's right option (0 = the
-     * first), question 1 first.
+     * marks of a right answer, how many questions there are, and each
+     * question's right option (0 = the first), question 1 first. A blank
+     * OMR sheet keeps only how many questions and options — no answers.
      *
-     * @return array{options: int, marks: float, answers: list<int>}
+     * @return array{options: int, marks: float, questions: int, answers: list<int>}
      */
     public function answerKey(): array
     {
         $key = (array) $this->answer_key;
+        $answers = array_map('intval', array_values((array) ($key['answers'] ?? [])));
 
         return [
             'options' => (int) ($key['options'] ?? 4),
             'marks' => (float) ($key['marks'] ?? 1),
-            'answers' => array_map('intval', array_values((array) ($key['answers'] ?? []))),
+            'questions' => $answers !== [] ? count($answers) : (int) ($key['questions'] ?? 0),
+            'answers' => $answers,
         ];
     }
 
     /**
      * An OMR check's questions, made from its answer key — what its sheet,
-     * the answers kept and the grading go by, as any exam's MCQ.
+     * the answers kept and the grading go by, as any exam's MCQ. A blank
+     * OMR sheet's have no right option.
      *
      * @return EloquentCollection<int, AnswerKeyQuestion>
      */
@@ -304,9 +337,8 @@ class Exam extends Model
         $key = $this->answerKey();
 
         return new EloquentCollection(array_map(
-            fn (int $correct, int $index): AnswerKeyQuestion => AnswerKeyQuestion::numbered($index + 1, $key['options'], $correct, $key['marks']),
-            $key['answers'],
-            array_keys($key['answers']),
+            fn (int $number): AnswerKeyQuestion => AnswerKeyQuestion::numbered($number, $key['options'], $key['answers'][$number - 1] ?? null, $key['marks']),
+            $key['questions'] > 0 ? range(1, $key['questions']) : [],
         ));
     }
 
@@ -635,7 +667,9 @@ class Exam extends Model
      */
     public function takesOmrSheets(): bool
     {
-        return $this->delivery_mode->includesOffline()
+        // A blank sheet is scanned on an OMR check, never on its own.
+        return ! $this->isBlankOmrSheet()
+            && $this->delivery_mode->includesOffline()
             && $this->printedItems()->contains(fn (Model $question): bool => $question->question_type === QuestionType::Mcq);
     }
 }

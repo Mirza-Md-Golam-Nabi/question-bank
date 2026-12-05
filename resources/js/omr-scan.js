@@ -5,6 +5,11 @@
  * for the teacher to check (anything not read clearly is marked), and saves
  * each one's answers to the server, which marks them. Reading is
  * omr-reader.js; nothing but the answers leaves the phone.
+ *
+ * An OMR check's layout also has its owner's blank OMR sheets (rule 10.12):
+ * every page knows which sheet it is a page of (`sheet`), so the pages
+ * still to scan for a number are those of the sheet it was filled in on;
+ * a page `blocked` is recognised only to say why it is not read.
  */
 
 import { imageFrom, readSheet, straightened } from './omr-reader.js';
@@ -28,8 +33,11 @@ function start(data) {
     const sheetsList = find('[data-sheets]');
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
 
-    const questionsByKey = new Map(layout.pages.flatMap((page) => page.questions.map((question) => [question.key, { ...question, page: page.index }])));
-    const pageCount = layout.pages.length;
+    const pagesByIndex = new Map(layout.pages.map((page) => [page.index, page]));
+    // Where a question's circles are depends on the sheet it was read off.
+    const questionOn = (pageIndex, key) => pagesByIndex.get(pageIndex).questions.find((question) => question.key === key);
+    // Why a sheet that was recognised is not read here, if it is not.
+    const blockedReason = (result) => pagesByIndex.get(result.page).blocked;
 
     const digits = (value) => (data.banglaDigits ? String(value).replace(/[0-9]/g, (digit) => '০১২৩৪৫৬৭৮৯'[digit]) : String(value));
     const say = (template, values = {}) => template.replace(/:(\w+)/g, (match, key) => (key in values ? values[key] : match));
@@ -94,7 +102,7 @@ function start(data) {
 
     const signatureOf = (result) => `${result.page}|${result.roll.value}|${result.answers.map((answer) => answer.mark ?? '-').join(',')}`;
 
-    const missingPages = (sheet) => layout.pages.map((page) => page.index).filter((index) => !sheet.pages.has(index));
+    const missingPages = (sheet) => layout.pages.filter((page) => page.sheet === sheet.layoutSheet && !sheet.pages.has(page.index));
     const unresolved = (sheet) => [...sheet.answers.values()].filter((answer) => answer.state === 'unclear');
     const isReady = (sheet) => !sheet.saved && !sheet.saving && sheet.roll.trim() !== '' && unresolved(sheet).length === 0 && missingPages(sheet).length === 0;
 
@@ -112,11 +120,13 @@ function start(data) {
             return false;
         }
 
-        let sheet = roll === '' ? null : sheets.find((candidate) => !candidate.saved && candidate.roll === roll && !candidate.pages.has(result.page));
+        const layoutSheet = pagesByIndex.get(result.page).sheet;
+        let sheet = roll === '' ? null : sheets.find((candidate) => !candidate.saved && candidate.roll === roll && candidate.layoutSheet === layoutSheet && !candidate.pages.has(result.page));
 
         if (!sheet) {
             sheet = {
                 id: nextSheetId++,
+                layoutSheet,
                 roll,
                 rollUnclear: result.roll.unclear || result.roll.value === '',
                 name: '',
@@ -162,7 +172,7 @@ function start(data) {
     };
 
     const choiceButtons = (sheet, answer) => {
-        const question = questionsByKey.get(answer.key);
+        const question = questionOn(answer.page, answer.key);
         const buttons = question.options.map((option, index) => element('button', {
             type: 'button',
             class: 'qb-omr-choice',
@@ -214,7 +224,7 @@ function start(data) {
         context.putImageData(imageData, 0, 0);
         context.lineWidth = 2;
 
-        const bubble = layout.pages.find((page) => page.index === pageIndex).bubble;
+        const bubble = pagesByIndex.get(pageIndex).bubble;
         const ring = ([x, y], colour) => {
             context.strokeStyle = colour;
             context.beginPath();
@@ -226,7 +236,7 @@ function start(data) {
             if (answer.page !== pageIndex) {
                 continue;
             }
-            const question = questionsByKey.get(answer.key);
+            const question = questionOn(answer.page, answer.key);
             if (answer.state === 'unclear') {
                 question.options.forEach((option) => ring(option, '#f59e0b'));
             } else if (answer.state === 'several') {
@@ -276,7 +286,7 @@ function start(data) {
                 sheet.saved ? null : element('button', { type: 'button', class: 'text-sm text-red-600 hover:underline', text: text.remove, onclick: () => remove(sheet) }),
             ]),
             sheet.rollUnclear && !sheet.saved ? element('p', { class: 'rounded-lg bg-amber-50 px-3 py-1.5 text-sm text-amber-800', text: sheet.roll === '' ? text.needsRoll : text.rollUnclear }) : null,
-            missing.length > 0 ? element('p', { class: 'rounded-lg bg-amber-50 px-3 py-1.5 text-sm text-amber-800', text: say(text.missingPages, { pages: missing.map((index) => digits(index + 1)).join(', ') }) }) : null,
+            missing.length > 0 ? element('p', { class: 'rounded-lg bg-amber-50 px-3 py-1.5 text-sm text-amber-800', text: say(text.missingPages, { pages: missing.map((page) => digits(page.page + 1)).join(', ') }) }) : null,
             element('div', { class: 'flex flex-wrap gap-2' }, [...sheet.pages.keys()].sort().map((index) => preview(sheet, index))),
             element('p', {
                 class: `text-sm font-medium ${unresolved(sheet).length > 0 ? 'text-amber-700' : 'text-gray-600'}`,
@@ -432,6 +442,10 @@ function start(data) {
                 previousSignature = null;
                 framesWithoutSheet++;
                 setStatus(framesWithoutSheet > 12 ? text.notThisExam : text.searching);
+            } else if (blockedReason(result)) {
+                previousSignature = null;
+                framesWithoutSheet = 0;
+                setStatus(blockedReason(result));
             } else {
                 framesWithoutSheet = 0;
                 const signature = signatureOf(result);
@@ -500,6 +514,7 @@ function start(data) {
         }
 
         const notFound = [];
+        const blocked = new Set();
         for (const file of event.target.files) {
             setStatus(text.searching);
             try {
@@ -507,7 +522,9 @@ function start(data) {
                 const image = imageFrom(bitmap, bitmap.width, bitmap.height, PHOTO_MAX_SIDE);
                 bitmap.close?.();
                 const result = readSheet(image, layout);
-                if (result) {
+                if (result && blockedReason(result)) {
+                    blocked.add(blockedReason(result));
+                } else if (result) {
                     accept(result, image);
                 } else {
                     notFound.push(file.name);
@@ -519,7 +536,7 @@ function start(data) {
             await new Promise((resolve) => setTimeout(resolve, 0));
         }
 
-        setStatus(notFound.map((name) => say(text.noSheetInPhoto, { file: name })).join(' '));
+        setStatus([...blocked, ...notFound.map((name) => say(text.noSheetInPhoto, { file: name }))].join(' '));
         event.target.value = '';
     });
 }

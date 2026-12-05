@@ -21,7 +21,8 @@ use Filament\Schemas\Components\Utilities\Get;
  * its answer key: its title, how many questions and options, the marks of
  * a right answer, negative marking (off to begin with), which number tells
  * the students apart, and each question's right option, picked on a grid
- * of circles (filament.support.omr-answer-key-field).
+ * of circles (filament.support.omr-answer-key-field). A blank OMR sheet's
+ * form is the first three alone (blankSheetComponents()).
  */
 class OmrCheckForm
 {
@@ -30,28 +31,14 @@ class OmrCheckForm
      */
     public static function components(): array
     {
+        [$title, $questions, $options] = self::sheetFields();
+
         return [
-            TextInput::make('title')
-                ->label(__('Title'))
-                ->required()
-                ->maxLength(255),
+            $title,
             Grid::make(['default' => 1, 'sm' => 3])
                 ->schema([
-                    TextInput::make('questions')
-                        ->label(__('Number of questions'))
-                        ->integer()
-                        ->minValue(1)
-                        ->maxValue(OmrSheet::MAX_QUESTIONS)
-                        ->required()
-                        ->live(onBlur: true),
-                    Select::make('options')
-                        ->label(__('Options per question'))
-                        ->options(collect(range(OmrCheckService::MIN_OPTIONS, count(AnswerKeyQuestion::OPTION_VALUES)))
-                            ->mapWithKeys(fn (int $count): array => [$count => Locale::current()->writeDigits((string) $count)])
-                            ->all())
-                        ->selectablePlaceholder(false)
-                        ->required()
-                        ->live(),
+                    $questions->live(onBlur: true),
+                    $options->live(),
                     TextInput::make('marks')
                         ->label(__('Marks per right answer'))
                         ->numeric()
@@ -80,6 +67,71 @@ class OmrCheckForm
     }
 
     /**
+     * A blank OMR sheet's form: the heading printed on it, how many
+     * questions and how many options each.
+     *
+     * @return array<int, mixed>
+     */
+    public static function blankSheetComponents(): array
+    {
+        [$title, $questions, $options] = self::sheetFields();
+
+        return [
+            $title
+                ->label(__('Heading'))
+                ->helperText(__('Printed at the top of the sheet, under the institution name — e.g. “Half-yearly examination 2027”.')),
+            Grid::make(['default' => 1, 'sm' => 2])
+                ->schema([$questions, $options])
+                ->columnSpanFull(),
+        ];
+    }
+
+    /**
+     * What every OMR sheet's form has: its title, how many questions and how
+     * many options each (four to begin with).
+     *
+     * @return array{0: TextInput, 1: TextInput, 2: Select}
+     */
+    private static function sheetFields(): array
+    {
+        return [
+            TextInput::make('title')
+                ->label(__('Title'))
+                ->required()
+                ->maxLength(255),
+            TextInput::make('questions')
+                ->label(__('Number of questions'))
+                ->integer()
+                ->minValue(1)
+                ->maxValue(OmrSheet::MAX_QUESTIONS)
+                ->required(),
+            Select::make('options')
+                ->label(__('Options per question'))
+                ->options(collect(range(OmrCheckService::MIN_OPTIONS, count(AnswerKeyQuestion::OPTION_VALUES)))
+                    ->mapWithKeys(fn (int $count): array => [$count => Locale::current()->writeDigits((string) $count)])
+                    ->all())
+                ->selectablePlaceholder(false)
+                ->required(),
+        ];
+    }
+
+    /**
+     * A blank OMR sheet's form's starting state: four options, or the sheet's own.
+     *
+     * @return array{title: string|null, questions: int|null, options: int}
+     */
+    public static function fillBlankSheet(?Exam $exam = null): array
+    {
+        $key = $exam?->answerKey();
+
+        return [
+            'title' => $exam?->title,
+            'questions' => $key['questions'] ?? null,
+            'options' => $key['options'] ?? 4,
+        ];
+    }
+
+    /**
      * The form's starting state: a new check's defaults — four options, 1
      * mark, no negative marking, by roll — or the exam's own.
      *
@@ -90,9 +142,7 @@ class OmrCheckForm
         $key = $exam?->answerKey();
 
         return [
-            'title' => $exam?->title,
-            'questions' => $key ? count($key['answers']) : null,
-            'options' => $key['options'] ?? 4,
+            ...self::fillBlankSheet($exam),
             'marks' => $key['marks'] ?? 1,
             'omr_identity' => $exam?->omr_identity ?? OmrIdentity::Roll,
             ...NegativeMarkingFields::fill($exam),

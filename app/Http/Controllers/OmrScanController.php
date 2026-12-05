@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Filament\Support\CurrentPanel;
 use App\Filament\Teacher\Resources\Exams\ExamResource;
 use App\Filament\Teacher\Resources\Exams\Pages\ExamResults;
+use App\Filament\Teacher\Resources\OmrSheets\OmrSheetResource;
 use App\Models\Exam;
 use App\Models\SchoolProfile;
 use App\Services\OmrResultRecorder;
@@ -25,7 +26,8 @@ use RuntimeException;
  * camera at them one after another (or picks photos/scans), checks what
  * was read, and saves each as a graded paper. The reading happens in the
  * browser (resources/js/omr-scan.js) — only the answers reach the server,
- * which marks them (OmrResultRecorder).
+ * which marks them (OmrResultRecorder). An OMR check also reads its
+ * owner's blank OMR sheets (OmrSheet::scannerLayout()).
  *
  * For whoever may print the exam (ExamPolicy::print()); a School scans one
  * class + section of its students at a time. Registered inside the Teacher
@@ -70,6 +72,7 @@ class OmrScanController extends Controller
             'printUrl' => CurrentPanel::route('exams.print', ['exam' => $exam, 'answers' => 'omr']),
             'keyUrl' => CurrentPanel::route('exams.print', ['exam' => $exam, 'answers' => 'key']),
             'resultsUrl' => ExamResults::getUrl(['record' => $exam]),
+            'blankSheetsUrl' => $exam->isOmrCheck() ? OmrSheetResource::getUrl('index') : null,
             'examsUrl' => ExamResource::listUrlFor($exam),
         ]);
     }

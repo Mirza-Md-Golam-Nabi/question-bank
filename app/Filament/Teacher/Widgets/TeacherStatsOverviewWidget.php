@@ -26,6 +26,7 @@ class TeacherStatsOverviewWidget extends StatsOverviewWidget
         $questionCounts = DashboardStat::questionCountsFor($teacher->id);
 
         $examCounts = Exam::where('created_by', $teacher->id)
+            ->exceptQuestionless()
             ->selectRaw('status, count(*) as aggregate')
             ->groupBy('status')
             ->pluck('aggregate', 'status');

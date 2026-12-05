@@ -313,6 +313,12 @@ class SubscriptionLimitService
      */
     public function allowsExam(User $user, Exam $exam, array $features = []): bool
     {
+        // A blank OMR sheet is free to print, with or without a plan; it is
+        // scanned only on an OMR check, which needs its own feature.
+        if ($exam->isBlankOmrSheet()) {
+            return true;
+        }
+
         // An OMR check has no class, subject or paper: its sheet and its
         // scanning come with the plan's "OMR check" itself (rule 10.12).
         if ($exam->isOmrCheck()) {

@@ -27,6 +27,11 @@ use Illuminate\Validation\ValidationException;
  * It needs the plan's "OMR check" feature and is never counted against the
  * plan's exam limits. Its key can be changed only until a sheet is saved —
  * papers already marked must not be marked differently afterwards.
+ *
+ * Also the one place a blank OMR sheet is made or changed: a heading, how
+ * many questions and options — no key (ExamType::BlankOmrSheet). Free for
+ * whoever sets exams; printed in bulk and scanned on any of its owner's OMR
+ * checks (OmrSheet::scannerLayout()).
  */
 class OmrCheckService
 {
@@ -41,6 +46,15 @@ class OmrCheckService
     public function canCreate(User $user): bool
     {
         return $user->role->setsExams() && $this->subscriptionLimits->allows($user, null, [PlanFeature::OmrCheck]);
+    }
+
+    /**
+     * Whether this user may make blank OMR sheets — anyone who sets exams,
+     * with or without a plan.
+     */
+    public function canCreateBlankSheet(User $user): bool
+    {
+        return $user->role->setsExams();
     }
 
     /**
@@ -75,13 +89,7 @@ class OmrCheckService
         $valid = $this->validate($data);
 
         return DB::transaction(function () use ($user, $valid, $exam): Exam {
-            $exam ??= new Exam([
-                'created_by' => $user->id,
-                'exam_type' => ExamType::OmrCheck,
-                'delivery_mode' => ExamDeliveryMode::Offline,
-                'status' => ExamStatus::Draft,
-                'duration_minutes' => 0,
-            ]);
+            $exam ??= $this->newSheetExam($user, ExamType::OmrCheck);
 
             $exam->fill([
                 'title' => $valid['title'],
@@ -101,6 +109,76 @@ class OmrCheckService
     }
 
     /**
+     * Makes a new blank OMR sheet, or changes `$exam`'s — its heading and
+     * how many questions and options. Changing the numbers changes the
+     * sheet's code, so copies printed before are no longer read.
+     *
+     * @param  array<string, mixed>  $data  title (the heading), questions, options
+     *
+     * @throws ValidationException naming what is wrong
+     */
+    public function saveBlankSheet(User $user, array $data, ?Exam $exam = null): Exam
+    {
+        if (! $this->canCreateBlankSheet($user) || ($exam && ($exam->created_by !== $user->id || ! $exam->isBlankOmrSheet()))) {
+            throw ValidationException::withMessages(['title' => __('You cannot make OMR sheets.')]);
+        }
+
+        $valid = Validator::make($data, self::sheetRules(), [], $this->attributeNames())->validate();
+
+        $exam ??= $this->newSheetExam($user, ExamType::BlankOmrSheet);
+
+        $exam->fill([
+            'title' => trim($valid['title']),
+            'answer_key' => ['options' => (int) $valid['options'], 'questions' => (int) $valid['questions']],
+        ])->save();
+
+        return $exam;
+    }
+
+    /**
+     * An exam with no questions, only printed: an OMR check or a blank sheet.
+     */
+    private function newSheetExam(User $user, ExamType $type): Exam
+    {
+        return new Exam([
+            'created_by' => $user->id,
+            'exam_type' => $type,
+            'delivery_mode' => ExamDeliveryMode::Offline,
+            'status' => ExamStatus::Draft,
+            'duration_minutes' => 0,
+        ]);
+    }
+
+    /**
+     * What every OMR sheet has: a title (the heading), how many questions
+     * and how many options each.
+     *
+     * @return array<string, list<string>>
+     */
+    private static function sheetRules(): array
+    {
+        return [
+            'title' => ['required', 'string', 'max:255'],
+            'questions' => ['required', 'integer', 'between:1,'.OmrSheet::MAX_QUESTIONS],
+            'options' => ['required', 'integer', 'between:'.self::MIN_OPTIONS.','.count(AnswerKeyQuestion::OPTION_VALUES)],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function attributeNames(): array
+    {
+        return [
+            'title' => __('Title'),
+            'questions' => __('Number of questions'),
+            'options' => __('Options per question'),
+            'marks' => __('Marks per right answer'),
+            'negative_marks' => __('Marks taken off per wrong answer'),
+        ];
+    }
+
+    /**
      * @param  array<string, mixed>  $data
      * @return array{title: string, options: int, marks: float, negative_marks: float|null, omr_identity: OmrIdentity, answers: list<int>}
      *
@@ -111,9 +189,7 @@ class OmrCheckService
         $options = (int) ($data['options'] ?? 0);
 
         $valid = Validator::make($data, [
-            'title' => ['required', 'string', 'max:255'],
-            'questions' => ['required', 'integer', 'between:1,'.OmrSheet::MAX_QUESTIONS],
-            'options' => ['required', 'integer', 'between:'.self::MIN_OPTIONS.','.count(AnswerKeyQuestion::OPTION_VALUES)],
+            ...self::sheetRules(),
             'marks' => ['required', 'numeric', 'min:0.01', 'max:100'],
             'negative_marks' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'omr_identity' => ['required', Rule::enum(OmrIdentity::class)],
@@ -122,13 +198,7 @@ class OmrCheckService
         ], [
             'answers.size' => __('Give the right answer of every question.'),
             'answers.*' => __('Give the right answer of every question.'),
-        ], [
-            'title' => __('Title'),
-            'questions' => __('Number of questions'),
-            'options' => __('Options per question'),
-            'marks' => __('Marks per right answer'),
-            'negative_marks' => __('Marks taken off per wrong answer'),
-        ])->validate();
+        ], $this->attributeNames())->validate();
 
         return [
             'title' => trim($valid['title']),

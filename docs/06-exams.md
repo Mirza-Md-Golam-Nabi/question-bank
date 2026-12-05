@@ -185,7 +185,18 @@ Self-practice-এ উত্তর সাথে সাথে দেখায়�
 - **রাখা হয়** একটা আলাদা ধরনের পরীক্ষা হিসেবে (`exam_type = omr_check`, শুধু প্রিন্ট, কোনো প্রশ্ন নেই): উত্তরমালা `exams.answer_key`-এ (`Exam::answerKey()`)। তা থেকে প্রতিটা প্রশ্ন একটা না-সেভ-করা MCQ (`App\Models\AnswerKeyQuestion`; অপশন "A", "B"…; key `k1`, `k2`… — `AttemptAnswer::keyFor()`), যা `Exam::onlineItems()`/`printedItems()` দেয় — তাই শীট, স্ক্যান, নম্বর (`submitAndAutoGrade()`), ফলাফল, CSV, প্রিন্ট আর "স্কুলের রেজাল্টে পাঠান" সব আগের কোডেই চলে; উত্তর `attempt_answers.answer_key_number`-এ।
 - **Plan:** সুবিধা "OMR চেক" (`PlanFeature::OmrCheck`) লাগে — তৈরি, শীট প্রিন্ট ও স্ক্যান সবখানে (`SubscriptionLimitService::allowsExam()`); পরীক্ষার দৈনিক/মাসিক সীমায় গোনা হয় না, কোনো subscription-এ লেখা হয় না। নিয়ম শুধু `App\Services\OmrCheckService`-এ।
 - **উত্তরমালা বদলানো** শুধু যতক্ষণ কোনো শীট সেভ হয়নি ("উত্তরমালা এডিট করুন"); পরে বদলাতে হলে "পরীক্ষা বাতিল" (সব সেভ করা শীট মোছে), তারপর বদলে আবার স্ক্যান।
-- প্রিন্টে শুধু OMR শীট ও উত্তরমালা (প্রশ্নপত্র নেই, সময় লেখা নেই); শীটের সারি = উত্তরমালার প্রশ্ন। ফলাফলে "প্রশ্নভিত্তিক বিশ্লেষণ" নেই; খাতার "উত্তর দেখুন"-এ শীট বনাম উত্তরমালা (`<x-omr-answer-sheet>`)। প্রশ্নের difficulty, Teacher-এর পরিসংখ্যান বা বিশ্লেষণে আসে না (প্রশ্নই নেই)। পরীক্ষার তালিকায় দেখায় না।
+- প্রিন্টে শুধু OMR শীট ও উত্তরমালা (প্রশ্নপত্র নেই, সময় লেখা নেই); শীটের সারি = উত্তরমালার প্রশ্ন। ফলাফলে "প্রশ্নভিত্তিক বিশ্লেষণ" নেই; খাতার "উত্তর দেখুন"-এ শীট বনাম উত্তরমালা (`<x-omr-answer-sheet>`)। প্রশ্নের difficulty, Teacher-এর পরিসংখ্যান বা বিশ্লেষণে আসে না (প্রশ্নই নেই)। পরীক্ষার তালিকা, ড্যাশবোর্ডের "সাম্প্রতিক পরীক্ষা" ও পরীক্ষার গণনায় আসে না (`Exam::scopeExceptQuestionless()`)।
+- **চেকের স্ক্যান পেজে সাধারণ OMR শীটও** (নিচে) পড়া হয়।
+
+### সাধারণ OMR শীট
+
+উত্তরমালা ছাড়া, যেকোনো পরীক্ষায় ব্যবহারের OMR শীট (CLAUDE.md নিয়ম ১০.১২) — Teacher ও School-এর আলাদা মেনু "OMR শীট তৈরি" (`OmrSheetResource`, তালিকা `OmrSheetsTable`): "নতুন OMR শীট" — হেডিং (শীটের ওপরে, প্রতিষ্ঠানের নামের নিচে), প্রশ্নের সংখ্যা (১ থেকে `OmrSheet::MAX_QUESTIONS`), প্রতি প্রশ্নে অপশন (২–৬, ডিফল্ট ৪); ফর্ম OMR চেকেরই প্রথম তিন ঘর (`OmrCheckForm::blankSheetComponents()`)। সেভ হলে সোজা তার প্রিন্ট পাতায় (`print?answers=omr`) — শীটের নকশা, প্রিন্ট সেটিং (A4/A5, রোলের অঙ্ক, অপশন বাংলা/ইংরেজি — "শীটের ভাষা", প্রতিষ্ঠানের নাম ও লোগো) সব আগের মতোই।
+
+- **রাখা হয়** প্রশ্নহীন `Exam` হিসেবে (`exam_type = blank_omr_sheet`, `answer_key = {options, questions}`, উত্তর নেই) — সারিগুলো `Exam::answerKeyQuestions()`-এর সঠিক উত্তরহীন `AnswerKeyQuestion`। তৈরি/বদল শুধু `OmrCheckService::saveBlankSheet()`।
+- **প্রিন্ট সবার জন্য ফ্রি** (`SubscriptionLimitService::allowsExam()`), শুধু owner; কোনো সীমায় গোনা হয় না। প্রিন্ট পাতায় শুধু OMR শীট — প্রশ্নপত্র, উত্তরমালা বা স্ক্যানের বাটন নেই।
+- **নিজে স্ক্যান হয় না** (`Exam::takesOmrSheets()` false)। একই owner-এর প্রতিটা OMR চেকের স্ক্যান পেজের layout-এ তাঁর সব সাধারণ শীটের পাতাও থাকে (`OmrSheet::scannerLayout()` → `blankSheetPages()`): শীটের নিজের কোড দিয়ে চেনা, সারি N = চেকের প্রশ্ন N (`k{N}`), প্রথম যতটা অপশন চেকে আছে শুধু ততটা বৃত্ত পড়া হয়; চেকের প্রশ্নের পরের সারি পড়া হয় না, শুধু-সেরকম সারির পাতা layout-এ নেই। শীটে চেকের চেয়ে **কম প্রশ্ন বা অপশন** থাকলে পাতাটা চেনে কিন্তু `blocked` বার্তা দেখায়, পড়ে না। Layout-এর প্রতিটা পাতার নিজের `index`, কোন শীটের (`sheet`: `exam` বা `blank-{id}`) ও সেখানে কততম (`page`) — একাধিক পাতার শীটে "বাকি পাতা" সেই শীটের পাতা দিয়েই (`omr-scan.js`)। সেভ, নম্বর ও ফলাফল চেকের নিজের শীটের মতোই।
+- কোন চেকের পেজে স্ক্যান হলো তা শীট জানে না — ভুল চেকে স্ক্যান করলে ধরা যায় না।
+- **বদলানো:** হেডিং যখন খুশি (কোড বদলায় না); প্রশ্ন বা অপশনের সংখ্যা বদলালে, বা মুছলে, আগে ছাপা কপি আর স্ক্যান হয় না (জানালায় সতর্কবার্তা)।
 
 ### প্রিন্টের সেটিংস
 
@@ -228,7 +239,7 @@ Teacher ও School প্যানেলের "প্রতিষ্ঠান�
 | Guest | `app/Http/Controllers/GuestExamController.php`, `StudentSharedExamController.php` |
 | Student-এর পেজ | `app/Filament/Student/Pages/TakeExamPage.php`, `ExamResultPage.php`, `MyResults.php`, `JoinExam.php` |
 | ফলাফল | `app/Services/ExamResultSheet.php` |
-| OMR | শীট `app/Support/OmrSheet.php`, পেজ `app/Http/Controllers/OmrScanController.php` + `resources/views/teacher/omr-scan.blade.php`, সেভ `app/Services/OmrResultRecorder.php`; OMR চেক `app/Services/OmrCheckService.php`, `app/Models/AnswerKeyQuestion.php`, `app/Filament/Teacher/Resources/OmrChecks/` |
+| OMR | শীট `app/Support/OmrSheet.php`, পেজ `app/Http/Controllers/OmrScanController.php` + `resources/views/teacher/omr-scan.blade.php`, সেভ `app/Services/OmrResultRecorder.php`; OMR চেক `app/Services/OmrCheckService.php`, `app/Models/AnswerKeyQuestion.php`, `app/Filament/Teacher/Resources/OmrChecks/`; সাধারণ OMR শীট `app/Filament/Teacher/Resources/OmrSheets/` |
 | প্রিন্ট | `app/Http/Controllers/TeacherExamPrintController.php`, `TeacherExamResultsPrintController.php`, `TeacherExamResultsCsvController.php`; সেটিংস `app/Support/PrintSettings.php`, `PrintSettingsController.php`, `resources/views/teacher/partials/print-settings-panel.blade.php`, `resources/js/print-settings.js` |
 | প্রতিষ্ঠানের নাম | `app/Services/InstitutionNameService.php`, `app/Models/InstitutionName.php`, পেজ `app/Filament/Support/Pages/InstitutionNamesPage.php` |
 

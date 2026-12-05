@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\ExamType;
 use App\Enums\Locale;
 use App\Enums\OmrIdentity;
 use App\Enums\QuestionType;
@@ -38,7 +39,9 @@ use Illuminate\Validation\ValidationException;
  * number grids (grids() — only the one the exam tells students apart by is
  * read: the roll or the registration number, `exams.omr_identity`), then
  * boxes to write in (boxes()). An OMR check's "MCQ" are its answer key's
- * (Exam::answerKeyQuestions()). Circles and their letters are printed
+ * (Exam::answerKeyQuestions()), and so are a blank OMR sheet's — rows with
+ * no right answer, printed in bulk and read on any of its owner's OMR
+ * checks (scannerLayout()). Circles and their letters are printed
  * red: the reader looks at the red channel only, where red ink is as light
  * as the paper and only the student's pen shows.
  */
@@ -420,12 +423,25 @@ final class OmrSheet
     }
 
     /**
-     * Everything the scanner needs to read a photo of one of these sheets.
+     * Everything the scanner needs to read a photo of one of these sheets —
+     * and, on an OMR check, of its owner's blank OMR sheets too
+     * (blankSheetPages()). Every page has its own `index`; `sheet` says
+     * which sheet it is a page of, `page` its place there (0 = the first),
+     * and `blocked` why it is not read here (null when it is).
      *
      * @return array<string, mixed>
      */
     public function scannerLayout(): array
     {
+        $pages = collect($this->scannerPages())
+            // The blank rows after the paper's MCQ are not read — nor a sheet of only those.
+            ->filter(fn (array $page): bool => $page['questions'] !== [])
+            ->map(fn (array $page): array => [...$page, 'sheet' => 'exam', 'blocked' => null])
+            ->concat($this->blankSheetPages())
+            ->values()
+            ->map(fn (array $page, int $index): array => ['index' => $index, ...$page])
+            ->all();
+
         return [
             'width' => self::WIDTH,
             'height' => self::HEIGHT,
@@ -437,26 +453,80 @@ final class OmrSheet
             // the registration number's (identity()); "roll" to the scanner.
             'rollBubble' => self::GRID_BUBBLE,
             'roll' => $this->identityColumns(),
-            // The blank rows after the paper's MCQ are not read — nor a sheet of only those.
-            'pages' => collect($this->pages())
-                ->map(fn (array $page): array => [
-                    'index' => $page['index'],
-                    'code' => $page['code'],
-                    'bubble' => $page['bubble'],
-                    'questions' => collect($page['questions'])
-                        ->whereNotNull('key')
-                        ->map(fn (array $question): array => [
-                            'number' => $question['number'],
-                            'key' => $question['key'],
-                            'options' => $question['options'],
-                        ])
-                        ->values()
-                        ->all(),
+            'pages' => $pages,
+        ];
+    }
+
+    /**
+     * This sheet's pages as the scanner reads them: each with its code,
+     * circle size and the rows with a question (by key) — blank rows left out.
+     *
+     * @return list<array{page: int, code: string, bubble: float, questions: list<array{number: int, key: string, options: list<array{0: float, 1: float}>}>}>
+     */
+    private function scannerPages(): array
+    {
+        return array_map(fn (array $page): array => [
+            'page' => $page['index'],
+            'code' => $page['code'],
+            'bubble' => $page['bubble'],
+            'questions' => collect($page['questions'])
+                ->whereNotNull('key')
+                ->map(fn (array $question): array => [
+                    'number' => $question['number'],
+                    'key' => $question['key'],
+                    'options' => $question['options'],
                 ])
-                ->filter(fn (array $page): bool => $page['questions'] !== [])
                 ->values()
                 ->all(),
-        ];
+        ], $this->pages());
+    }
+
+    /**
+     * On an OMR check, the pages of its owner's blank OMR sheets (CLAUDE.md
+     * rule 10.12), read as this check's: row N is the check's question N,
+     * the first as many circles as the check has options. Rows past the
+     * check's questions are not read — nor a page of only those. A sheet
+     * with fewer questions or options than the check is still recognised,
+     * to say so (`blocked`), but never read: marks are never given for
+     * questions the sheet has no room for.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function blankSheetPages(): array
+    {
+        if (! $this->exam->isOmrCheck()) {
+            return [];
+        }
+
+        $key = $this->exam->answerKey();
+        $checkKeys = $this->entries()->pluck('key')->flip();
+
+        return Exam::query()
+            ->where('created_by', $this->exam->created_by)
+            ->where('exam_type', ExamType::BlankOmrSheet)
+            ->get()
+            ->flatMap(function (Exam $blankSheet) use ($key, $checkKeys): array {
+                $sheetKey = $blankSheet->answerKey();
+                $blocked = $sheetKey['questions'] < $key['questions'] || $sheetKey['options'] < $key['options']
+                    ? __('The OMR sheet “:title” has fewer questions or options than this OMR check, so it cannot be scanned here.', ['title' => $blankSheet->title])
+                    : null;
+
+                return collect(self::for($blankSheet)->scannerPages())
+                    ->map(fn (array $page): array => [
+                        ...$page,
+                        'sheet' => 'blank-'.$blankSheet->id,
+                        'blocked' => $blocked,
+                        'questions' => $blocked !== null ? [] : collect($page['questions'])
+                            ->filter(fn (array $question): bool => $checkKeys->has($question['key']))
+                            ->map(fn (array $question): array => [...$question, 'options' => array_slice($question['options'], 0, $key['options'])])
+                            ->values()
+                            ->all(),
+                    ])
+                    ->filter(fn (array $page): bool => $page['blocked'] !== null || $page['questions'] !== [])
+                    ->all();
+            })
+            ->values()
+            ->all();
     }
 
     /**

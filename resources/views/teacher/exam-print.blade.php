@@ -721,12 +721,13 @@
 
                 {{-- The other forms of this paper: not the one on screen, no
                      answer key or OMR sheet for a CQ-only paper (CQ has no
-                     answers to list or fill in), and only those two for an
-                     OMR check, which has no questions. --}}
+                     answers to list or fill in), only those two for an
+                     OMR check, which has no questions, and none for a blank
+                     OMR sheet, which has no answers either. --}}
                 @foreach ([
-                    ['answers' => null, 'label' => __('Questions only'), 'hidden' => $exam->isOmrCheck() || (! $showAnswers && ! $isAnswerKey && ! $isOmrSheet)],
-                    ['answers' => 1, 'label' => __('With answers'), 'hidden' => $exam->isOmrCheck() || $showAnswers],
-                    ['answers' => 'key', 'label' => __('Answer key only'), 'hidden' => $isAnswerKey || ! $hasMcq],
+                    ['answers' => null, 'label' => __('Questions only'), 'hidden' => $exam->isQuestionless() || (! $showAnswers && ! $isAnswerKey && ! $isOmrSheet)],
+                    ['answers' => 1, 'label' => __('With answers'), 'hidden' => $exam->isQuestionless() || $showAnswers],
+                    ['answers' => 'key', 'label' => __('Answer key only'), 'hidden' => $isAnswerKey || ! $hasMcq || $exam->isBlankOmrSheet()],
                     ['answers' => 'omr', 'label' => __('OMR sheet'), 'hidden' => $isOmrSheet || ! $hasMcq],
                 ] as $copy)
                     @unless ($copy['hidden'])
@@ -737,7 +738,8 @@
                     @endunless
                 @endforeach
 
-                @if ($isOmrSheet || $exam->isOmrCheck())
+                {{-- A blank OMR sheet is scanned on an OMR check, not here. --}}
+                @if (($isOmrSheet || $exam->isOmrCheck()) && ! $exam->isBlankOmrSheet())
                     <a href="{{ CurrentPanel::route('exams.omr-scan', $exam) }}"
                        class="qb-btn qb-btn--primary text-sm">
                         {{ __('Scan filled-in sheets') }}

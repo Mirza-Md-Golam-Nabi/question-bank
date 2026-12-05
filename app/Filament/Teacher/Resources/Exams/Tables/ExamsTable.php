@@ -283,8 +283,8 @@ class ExamsTable
             // One query for the whole page tells every row whether students
             // have started it, instead of each row asking separately.
             ->modifyQueryUsing(fn (Builder $query) => $query
-                // An OMR check has its own list (OmrCheckResource).
-                ->where('exam_type', '!=', ExamType::OmrCheck)
+                // OMR checks and blank OMR sheets have their own lists.
+                ->exceptQuestionless()
                 ->withExists('attempts')
                 // Whether there is an answer key to print (only MCQ has one).
                 ->withExists(['questions as has_mcq_questions' => fn (Builder $question) => $question->where('question_type', QuestionType::Mcq)])

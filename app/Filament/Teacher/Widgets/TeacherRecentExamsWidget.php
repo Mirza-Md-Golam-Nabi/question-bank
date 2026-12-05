@@ -24,6 +24,7 @@ class TeacherRecentExamsWidget extends TableWidget
             ->query(
                 Exam::query()
                     ->where('created_by', Auth::id())
+                    ->exceptQuestionless()
                     ->withCount('attempts')
                     ->latest('created_at')
                     ->limit(8)

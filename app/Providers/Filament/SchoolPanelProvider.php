@@ -8,6 +8,7 @@ use App\Filament\Support\QuestionEditorAssets;
 use App\Filament\Teacher\Pages\SelectQuestions;
 use App\Filament\Teacher\Resources\Exams\ExamResource;
 use App\Filament\Teacher\Resources\OmrChecks\OmrCheckResource;
+use App\Filament\Teacher\Resources\OmrSheets\OmrSheetResource;
 use App\Filament\Teacher\Resources\Questions\QuestionResource;
 use App\Http\Middleware\EnsureAccountIsApproved;
 use Filament\Panel;
@@ -36,6 +37,7 @@ class SchoolPanelProvider extends PanelProvider
             ->resources([
                 ExamResource::class,
                 OmrCheckResource::class,
+                OmrSheetResource::class,
                 QuestionResource::class,
             ])
             ->pages([

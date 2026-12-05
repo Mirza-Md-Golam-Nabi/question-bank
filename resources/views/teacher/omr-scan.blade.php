@@ -13,6 +13,7 @@
      * @var bool $canChangeIdentity  No sheet saved yet.
      * @var int $savedCount
      * @var list<array{id: int, name: string, sections: list<array{id: int, name: string}>}>|null $classes  A School's classes; null for a teacher's exam.
+     * @var string|null $blankSheetsUrl  An OMR check's: the blank OMR sheets it also reads.
      */
     use App\Enums\Locale;
     use App\Enums\OmrIdentity;
@@ -135,6 +136,13 @@
                 <a href="{{ $printUrl }}" target="_blank" class="qb-btn qb-btn--primary text-sm">{{ __('Print / download the OMR sheet') }}</a>
                 <a href="{{ $keyUrl }}" target="_blank" class="qb-btn qb-btn--outline text-sm">{{ __('Print the answer key') }}</a>
             </div>
+
+            @if ($blankSheetsUrl)
+                <p class="text-xs text-gray-500">
+                    {{ __('Students can also fill in one of your blank OMR sheets — it is scanned here too, if it has at least as many questions and options as this check.') }}
+                    <a href="{{ $blankSheetsUrl }}" class="font-medium text-blue-700 hover:underline">{{ __('Make OMR sheets') }}</a>
+                </p>
+            @endif
         </section>
 
         {{-- 2. Scanning the filled-in sheets. --}}

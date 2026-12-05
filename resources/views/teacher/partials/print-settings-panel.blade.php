@@ -134,8 +134,8 @@
         <section class="qb-print-settings-group">
             <h3>{{ __('OMR sheet') }}</h3>
 
-            {{-- An OMR check's sheet has a row per question of its answer key. --}}
-            @unless ($exam->isOmrCheck())
+            {{-- An OMR check's (or a blank OMR sheet's) sheet has a row per question of its own. --}}
+            @unless ($exam->isQuestionless())
             <form method="POST" action="{{ CurrentPanel::route('exams.omr-questions', $exam) }}" class="qb-print-field">
                 @csrf
                 <label for="qb-omr-questions">{{ __('Questions on the sheet') }}</label>

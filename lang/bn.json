@@ -1943,5 +1943,21 @@
     "Without a topic": "টপিক ছাড়া",
     "Remove from the set": "সেট থেকে বাদ দিন",
     "Remove this question from the set?": "প্রশ্নটা সেট থেকে বাদ দেবেন?",
-    "Removed from the question set": "প্রশ্নসেট থেকে বাদ দেওয়া হয়েছে"
+    "Removed from the question set": "প্রশ্নসেট থেকে বাদ দেওয়া হয়েছে",
+    "Blank OMR sheet": "সাধারণ OMR শীট",
+    "blank OMR sheet": "সাধারণ OMR শীট",
+    "blank OMR sheets": "সাধারণ OMR শীট",
+    "Make OMR sheets": "OMR শীট তৈরি",
+    "You cannot make OMR sheets.": "আপনি OMR শীট তৈরি করতে পারবেন না।",
+    "The OMR sheet “:title” has fewer questions or options than this OMR check, so it cannot be scanned here.": "“:title” OMR শীটে এই OMR চেকের চেয়ে কম প্রশ্ন বা অপশন আছে, তাই এখানে স্ক্যান করা যাবে না।",
+    "Heading": "হেডিং",
+    "Printed at the top of the sheet, under the institution name — e.g. “Half-yearly examination 2027”.": "শীটের ওপরে, প্রতিষ্ঠানের নামের নিচে ছাপা হবে — যেমন “অর্ধবার্ষিক পরীক্ষা ২০২৭”।",
+    "Make an OMR sheet once, print as many copies as you need and use them in any exam. To mark the filled-in sheets, make an OMR check with the answer key and scan them there.": "একবার OMR শীট বানিয়ে যত কপি দরকার প্রিন্ট করুন, যেকোনো পরীক্ষায় ব্যবহার করুন। পূরণ করা শীটের নম্বর পেতে উত্তরমালা দিয়ে একটা OMR চেক বানান, সেখানে স্ক্যান করুন।",
+    "New OMR sheet": "নতুন OMR শীট",
+    "OMR sheet saved": "OMR শীট সেভ হয়েছে",
+    "Print / download": "প্রিন্ট / ডাউনলোড",
+    "Edit OMR sheet": "OMR শীট এডিট করুন",
+    "Changing the number of questions or options changes the sheet: copies printed before can no longer be scanned. The heading can be changed freely.": "প্রশ্ন বা অপশনের সংখ্যা বদলালে শীট বদলে যায়: আগে ছাপা কপি আর স্ক্যান হবে না। হেডিং যখন খুশি বদলানো যায়।",
+    "Copies of this sheet already printed can no longer be scanned on an OMR check.": "এই শীটের আগে ছাপা কপি আর কোনো OMR চেকে স্ক্যান হবে না।",
+    "Students can also fill in one of your blank OMR sheets — it is scanned here too, if it has at least as many questions and options as this check.": "ছাত্ররা আপনার তৈরি সাধারণ OMR শীটেও উত্তর দিতে পারে — শীটে এই চেকের সমান বা বেশি প্রশ্ন ও অপশন থাকলে সেটাও এখানে স্ক্যান হয়।"
 }

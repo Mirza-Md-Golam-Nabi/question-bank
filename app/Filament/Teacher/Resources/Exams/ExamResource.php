@@ -9,6 +9,7 @@ use App\Filament\Teacher\Resources\Exams\Pages\ExamResults;
 use App\Filament\Teacher\Resources\Exams\Pages\ListExams;
 use App\Filament\Teacher\Resources\Exams\Tables\ExamsTable;
 use App\Filament\Teacher\Resources\OmrChecks\OmrCheckResource;
+use App\Filament\Teacher\Resources\OmrSheets\OmrSheetResource;
 use App\Models\Exam;
 use BackedEnum;
 use Filament\Resources\Resource;
@@ -38,11 +39,15 @@ class ExamResource extends Resource
 
     /**
      * The list an exam's own pages (results, printed paper, OMR page) go
-     * back to: the exams, or the OMR checks for one of those.
+     * back to: the exams, or the OMR checks / blank OMR sheets for one of those.
      */
     public static function listUrlFor(Exam $exam): string
     {
-        return $exam->isOmrCheck() ? OmrCheckResource::getUrl('index') : static::getUrl('index');
+        return match (true) {
+            $exam->isOmrCheck() => OmrCheckResource::getUrl('index'),
+            $exam->isBlankOmrSheet() => OmrSheetResource::getUrl('index'),
+            default => static::getUrl('index'),
+        };
     }
 
     public static function table(Table $table): Table

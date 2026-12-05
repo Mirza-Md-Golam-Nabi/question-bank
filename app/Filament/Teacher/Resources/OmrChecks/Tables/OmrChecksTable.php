@@ -33,7 +33,7 @@ class OmrChecksTable
                 TextColumn::make('title')->label(__('Title'))->searchable(),
                 TextColumn::make('questions')
                     ->label(__('Questions'))
-                    ->state(fn (Exam $record): string => Locale::current()->writeDigits((string) count($record->answerKey()['answers'])))
+                    ->state(fn (Exam $record): string => Locale::current()->writeDigits((string) $record->answerKey()['questions']))
                     ->alignCenter(),
                 TextColumn::make('total_marks')
                     ->label(__('Total marks'))
