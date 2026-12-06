@@ -265,7 +265,7 @@
         }
 
         .qb-omr-warning {
-            padding: 2.0mm 5mm;
+            padding: 1.3mm 5mm;
             background: #111827;
             color: #fff;
             font-size: calc(3.1mm * var(--qb-omr-heading-text));
