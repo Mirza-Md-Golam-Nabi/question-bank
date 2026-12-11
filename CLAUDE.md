@@ -382,7 +382,7 @@ livewire(ListUsers::class)
 - **Staff Panel** — শুধু প্রশ্ন যোগ করা (content-only), নিজের earning দেখা
 - **Student Panel** — শেয়ার-লিংকে (Login/Guest) exam দেওয়া, নিজের subscription দিয়ে self-practice exam জেনারেট করা
 
-বিস্তারিত ডকুমেন্টেশন (সিস্টেম কীভাবে কাজ করে, ডেটাবেজ, প্রতিটা ফিচারের কোড ও টেস্ট কোথায়): `docs/README.md`
+বিস্তারিত ডকুমেন্টেশন: `docs/documentation/` - ব্যবহারকারীর নির্দেশিকা (বাংলায়, প্যানেল ও ফিচার অনুযায়ী) `docs/documentation/user-guide/README.md`, আর সিস্টেম কীভাবে কাজ করে, ডেটাবেজ, প্রতিটা ফিচারের কোড ও টেস্ট কোথায় `docs/documentation/developer/README.md`
 
 ## ⭐ মূল বিজনেস রুলসমূহ (কখনো ভাঙা যাবে না)
 
@@ -663,7 +663,7 @@ database/
   migrations/
   seeders/
     SuperAdminSeeder.php
-docs/                              ← পুরো ডকুমেন্টেশন (আসল ফোল্ডার কাঠামো docs/02-architecture.md-এ)
+docs/documentation/                ← পুরো ডকুমেন্টেশন: user-guide/ (বাংলা নির্দেশিকা), developer/ (আসল ফোল্ডার কাঠামো developer/00-architecture.md-এ), pdf/
 CLAUDE.md
 ```
 
@@ -671,13 +671,17 @@ CLAUDE.md
 
 ### ডকুমেন্টেশন হালনাগাদ রাখা (বাধ্যতামূলক)
 
-> **কোনো ফিচার বা আচরণ বদলালে একই কাজের অংশ হিসেবে `docs/` হালনাগাদ করতে হবে — কাজ শেষ বলার আগে।**
+> **`docs/documentation/`-এ দুই ধরনের ডকুমেন্টেশন আছে - `user-guide/` (বাংলায়, Admin / Teacher / Staff / Student / School-এর জন্য) এবং `developer/` (কোড, টেবিল, Service, টেস্টের রেফারেন্স)। কোডে আচরণ বদলায় এমন যেকোনো পরিবর্তনের পর, user না বললেও, একই কাজের মধ্যেই সংশ্লিষ্ট ডকুমেন্টেশন হালনাগাদ করুন - কাজ শেষ বলার আগে, এবং commit করলে কোডের সাথে একই commit-এ।**
 
-1. সংশ্লিষ্ট `docs/` ফাইলটা নতুন আচরণ অনুযায়ী বদলান (কোন ফাইল কোন বিষয়ের, `docs/README.md`-এর সূচিতে)।
-2. `docs/CHANGELOG.md`-এর ওপরে আজকের তারিখে এক-দুই লাইনে লিখুন কী বদলেছে।
-3. নতুন টেবিল/কলাম হলে `docs/03-database.md`, নতুন Admin সেটিং হলে `docs/09-admin-settings.md`-ও।
-4. ব্যবসায়িক নিয়মের একমাত্র উৎস এই ফাইল (CLAUDE.md); `docs/` নিয়ম ব্যাখ্যা করে ও কোডের সাথে মেলায়। নিয়ম বদলালে আগে এখানে, তারপর `docs/`-এ।
-5. শুধু ভেতরের refactor (আচরণ অপরিবর্তিত) বা টেস্ট যোগ করলে `docs/` বদলানোর দরকার নেই, যদি না কোনো ফাইলের পথ বদলায়।
+1. **কখন:** নতুন ফিচার, পেজ, মেনু, action, ঘর (field), সেটিং বা অনুমতি; ব্যবহারকারী যা দেখে বা করে তার পরিবর্তন (লেবেল, ধাপ, নিয়ম, validation, প্রিন্ট/PDF-এর চেহারা); নতুন বা বদলানো টেবিল-কলাম, Service, route, command, scheduled job; নতুন টেস্ট ফাইল (developer doc-এর টেস্টের তালিকায়); কোনো "জানা সমস্যা" ঠিক হলে।
+2. **কখন লাগবে না:** শুধু ভেতরের refactor, performance fix, টেস্ট ঠিক করা বা formatting - যেখানে আচরণ বা নাম বদলায় না, যদি না কোনো ফাইলের পথ বদলায়।
+3. **কোন ফাইল:** ফিচার অনুযায়ী `user-guide/features/NN-*.md` ও `developer/features/NN-*.md` (একই নম্বর - যেমন `03-exams.md`)। Login, auth, middleware, প্যানেল → `developer/00-architecture.md`, `developer/panels.md`, `user-guide/00-getting-started.md`, `user-guide/panels/*-panel.md`। নতুন টেবিল/কলাম → সংশ্লিষ্ট `developer/features/NN-*.md` ও `developer/00-architecture.md`-এর টেবিল-সূচি। নতুন Admin সেটিং → দুই দিকের `features/13-admin-settings.md`। একটা পরিবর্তন একাধিক ফাইলে থাকলে সবগুলোতেই।
+4. **CHANGELOG:** `docs/documentation/developer/CHANGELOG.md`-এর ওপরে আজকের তারিখে এক-দুই লাইনে লিখুন কী বদলেছে।
+5. **কীভাবে:** আগে `grep` করে বিদ্যমান লেখা খুঁজে বের করুন - পুরনো/ভুল লাইন সংশোধন করুন, ডুপ্লিকেট নতুন অংশ নয়। ফাইলের বিদ্যমান ধাঁচ মেনে চলুন (বাংলা লেখা, সেকশন নম্বর, `**মনে রাখুন:**`, সূচিপত্রে লিংক)। নতুন সেকশন মাঝে ঢোকাতে হলে পুরো নম্বর বদলে না দিয়ে `৩.৬ক`-এর মতো নম্বর দিন। Em dash নয়, সাধারণ হাইফেন (-) ব্যবহার করুন।
+6. **User guide-এ** শুধু ব্যবহারকারী যা দেখে: মেনু, বাটনের হুবহু লেবেল (বাংলা প্যানেলে `lang/bn.json`-এর লেখা; Admin প্যানেলে English লেবেল, পাশে বন্ধনীতে বাংলা), ধাপ, নিয়ম, সতর্কবার্তা। কোডের নাম নয়। **Developer doc-এ** class, টেবিল-কলাম, route, অনুমতি, টেস্টের নাম।
+7. **PDF:** `user-guide/` বদলালে `python docs/documentation/build-user-guide-pdf.py` চালিয়ে `docs/documentation/pdf/*.pdf` (৫টা প্যানেলের ৫টা বই) আবার তৈরি করুন (লাগে: `pip install markdown pypdf reportlab` ও Edge/Chrome)। চালানো না গেলে user-কে জানান যে PDF পুরনো রয়ে গেছে।
+8. ব্যবসায়িক নিয়মের একমাত্র উৎস এই ফাইল (CLAUDE.md); `docs/documentation/` নিয়ম ব্যাখ্যা করে ও কোডের সাথে মেলায়। নিয়ম বদলালে আগে এখানে, তারপর ডকুমেন্টেশনে।
+9. কাজ শেষের reply-তে এক লাইনে জানান কোন ডক ফাইল হালনাগাদ হয়েছে (অথবা কেন দরকার হয়নি)।
 
 ### DRY — কোথাও কোনো কোড ডুপ্লিকেট লেখা যাবে না (Don't Repeat Yourself)
 
@@ -694,7 +698,7 @@ CLAUDE.md
 
 | কী দরকার | কোথায় আছে |
 |---|---|
-| চার প্যানেলের অভিন্ন কনফিগ (theme, middleware, navigation) | `App\Filament\Support\PanelDefaults::apply()` |
+| পাঁচ প্যানেলের অভিন্ন কনফিগ (theme, middleware, navigation) | `App\Filament\Support\PanelDefaults::apply()` |
 | প্রতিটা প্যানেলের `QuestionResource`-এর অভিন্ন অংশ (model, form, table) | `Support\Resources\QuestionResourceBase` — `getEloquentQuery()` কিন্তু প্রতিটা প্যানেলে নিজেই লিখতে হবে (নিয়ম ২) |
 | প্রশ্ন তৈরি/এডিট পেজ (সব প্যানেল) | `Support\Pages\Questions\CreateQuestionPage`, `EditQuestionPage` |
 | উদ্দীপকভিত্তিক MCQ: সাজানো, নম্বর, "… নম্বর প্রশ্নের উত্তর দাও" শিরোনাম, পরীক্ষায় এক ব্লকে এলোমেলো | `Support\QuestionBlocks` (`units()`, `arrange()`, `blocks()`, `heading()`); দেখানো `<x-question-stimulus>` |
@@ -704,7 +708,7 @@ CLAUDE.md
 | ডুপ্লিকেট প্রশ্ন: হুবহু/সম্ভাব্য বিচার; ফর্মের "তবুও সেভ করুন"; কার সাথে মেলানো হবে; দেখানো | `App\Services\DuplicateQuestionFinder` (+ `DuplicateMatch`); ফর্ম ও approve `Support\DuplicateQuestionCheck`; অধ্যায়ের প্রশ্ন `Question::scopeDuplicateCandidatesIn()`, পেপারের `BoardQuestionPaper::duplicateCandidates()`; `<x-question-duplicate>` |
 | দুই সার্ভারের মধ্যে HMAC সই (যেকোনো নতুন সংযোগেও) | `App\Support\RequestSignature` (School-এরটা `SchoolConnectionSignature`, লাইভ↔টেস্ট `QuestionSync`) |
 | লাইভ থেকে টেস্টে প্রশ্ন আনা: কোন সার্ভার কী, সই; লাইভে কী দেয় ও চালু/বন্ধ; টেস্টে ডাকা ও সেভ; পেজ | `App\Support\QuestionSync`, `AuthenticateQuestionSyncRequest`; `App\Services\QuestionSyncSource` (+ `Api\QuestionSyncController`); `QuestionSyncClient`, `QuestionSyncImporter` (+ job `FetchFromLiveServer`, `Models\QuestionSyncRun`); পেজ `Filament\Pages\QuestionSharing` (লাইভ), `FetchQuestionsFromLive` (টেস্ট) |
-| পেছনের (queue) ডুপ্লিকেট যাচাই: কখন, কার সাথে, ফল রাখা; Admin-এর রাখা/মোছা; আগে থেকে থাকা প্রশ্নে খোঁজা | `App\Services\QuestionDuplicateScreening` (+ job `ScreenQuestionForDuplicates`, `ScreenChapterForDuplicates`, command `questions:screen-duplicates`); candidate `Question::scopeDuplicateScreeningCandidatesFor()` (fingerprint `DuplicateQuestionFinder::fingerprint()`/`sizeRange()`); পেজ `Filament\Pages\DuplicateQuestions`; queue চালায় সার্ভারের cron-এর `flock` + `queue:work` (`docs/10-testing-and-deploy.md`) |
+| পেছনের (queue) ডুপ্লিকেট যাচাই: কখন, কার সাথে, ফল রাখা; Admin-এর রাখা/মোছা; আগে থেকে থাকা প্রশ্নে খোঁজা | `App\Services\QuestionDuplicateScreening` (+ job `ScreenQuestionForDuplicates`, `ScreenChapterForDuplicates`, command `questions:screen-duplicates`); candidate `Question::scopeDuplicateScreeningCandidatesFor()` (fingerprint `DuplicateQuestionFinder::fingerprint()`/`sizeRange()`); পেজ `Filament\Pages\DuplicateQuestions`; queue চালায় সার্ভারের cron-এর `flock` + `queue:work` (`docs/documentation/developer/00-architecture.md` ০.৬) |
 | Approved প্রশ্নে ডুপ্লিকেট: অধ্যায় ধরে queue-তে খোঁজা (batch ও অগ্রগতি), সেট বানানো, Admin-এর রাখা/মোছা | `App\Services\ApprovedDuplicateSweep` (+ job `ScreenApprovedChapterForDuplicates`, `Models\ApprovedDuplicateSet`/`ApprovedDuplicateSetMember`); পেজ `Filament\Pages\ApprovedDuplicates` |
 | প্রশ্ন লেখার ফর্মের অংশ (এডিটর বাছাই + লেখা + ছবি + preview, MCQ অপশন ও ব্যাখ্যা, CQ অংশ) — প্রশ্নভাণ্ডার ও বিগত সালের প্রশ্নপত্র দুটোতেই | `Support\QuestionFormSchema::textImageAndPreview()`, `editorModeRadio()`, `mcqComponents()`, `cqComponents()`; পেপারের জন্য `Support\PaperQuestionForms` |
 | অপশন/CQ অংশ ফর্ম ↔ ডেটাবেজে রূপান্তর | `Support\QuestionFormData`; এডিটর পছন্দ মনে রাখা `EditorModePreference::rememberFromForm()` |

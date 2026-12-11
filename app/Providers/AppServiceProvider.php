@@ -47,7 +47,7 @@ class AppServiceProvider extends ServiceProvider
         $this->registerSessionHandler();
 
         // An N+1 query fails loudly in tests and local browsing, never on
-        // the live server (docs/15-performance.md).
+        // the live server (docs/documentation/developer/performance.md).
         Model::preventLazyLoading(! $this->app->environment('production'));
     }
 

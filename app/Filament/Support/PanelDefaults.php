@@ -53,7 +53,7 @@ class PanelDefaults
             // The bell: what BellNotifier sends each user, looked for every
             // two minutes — every open page of every user asks, and each ask
             // is a full request (session, settings, notifications), so with
-            // thousands online not more often (docs/15-performance.md).
+            // thousands online not more often (docs/documentation/developer/performance.md).
             ->databaseNotifications()
             ->databaseNotificationsPolling('120s')
             // Handing Filament the enum itself would fix each heading in the

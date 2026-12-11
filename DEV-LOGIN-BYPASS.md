@@ -29,7 +29,7 @@ Claude নিচের "সব অংশ" তালিকা ধরে প্র
 | ৩ | `tests/Feature/DevLoginBypassTest.php` | রুটটা লোকালের বাইরে নেই, তার টেস্ট | পুরো ফাইল মুছুন |
 | ৪ | `CLAUDE.md` | "অন্যান্য" অংশে `DEV-LOGIN-BYPASS` দিয়ে শুরু হওয়া লাইন | লাইনটা মুছুন |
 | ৫ | `DEV-LOGIN-BYPASS.md` | এই ফাইল | পুরো ফাইল মুছুন |
-| ৬ | `docs/` | উল্লেখ: `02-architecture.md` (ফোল্ডার কাঠামোয় `routes/dev.php`-এর লাইন), `04-authentication.md` ("DEV-LOGIN-BYPASS" অংশ), `10-testing-and-deploy.md` ("ব্রাউজারে যাচাই" অংশ, "লাইভের `.env`" সতর্কতা, `DevLoginBypassTest` সারি) | উল্লেখগুলো মুছুন, আর `docs/CHANGELOG.md`-এ "বাইপাস মুছে ফেলা হয়েছে" লিখুন |
+| ৬ | `docs/documentation/developer/` | উল্লেখ: `00-architecture.md` (ফোল্ডার কাঠামোয় `routes/dev.php` ও `DEV-LOGIN-BYPASS.md`-এর লাইন, "DEV-LOGIN-BYPASS" অংশ, টেস্টের তালিকায় `DevLoginBypassTest`, "ব্রাউজারে যাচাই" অংশ, "লাইভের `.env`" সতর্কতা) | উল্লেখগুলো মুছুন, আর `docs/documentation/developer/CHANGELOG.md`-এ "বাইপাস মুছে ফেলা হয়েছে" লিখুন |
 
 `grep -rn "DEV-LOGIN-BYPASS" .` চালালে রিপোজিটরির ভেতরের প্রায় সব জায়গা পাওয়া যায়।
 
