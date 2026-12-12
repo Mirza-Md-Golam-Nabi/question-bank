@@ -82,9 +82,25 @@
                 <p class="qb-omr-pen">{{ __('Must be filled in with a ball-point pen') }}</p>
             </header>
 
-            {{-- The question columns: a head row, then a row per question. --}}
+            {{--
+                The lines of the question columns and the number grids are drawn in SVG, in mm, each line once —
+                as CSS borders the browser rounds each to a whole pixel when printing, so two lines meant to lie
+                on top of each other show double, and a PDF viewer draws a border on one side thicker than a
+                border all round.
+            --}}
+            {{-- The question columns: a head row (the only place with a line between the numbers and the circles), then a row per question. --}}
             @foreach ($page['columns'] as $column)
-                <div class="qb-omr-column" style="left: {{ $mm($column['x']) }}; top: {{ $mm(OmrSheet::BODY_TOP) }}; width: {{ $mm($column['width']) }}; height: {{ $mm(OmrSheet::COLUMN_HEAD + $column['rows'] * $page['rowPitch'] + 0.6) }}; --qb-omr-number-width: {{ $mm(OmrSheet::NUMBER_WIDTH) }}; --qb-omr-head: {{ $mm(OmrSheet::COLUMN_HEAD) }}">
+                @php
+                    $columnHeight = OmrSheet::COLUMN_HEAD + $column['rows'] * $page['rowPitch'] + 0.6;
+                    $headLine = OmrSheet::COLUMN_HEAD + 0.2;
+                    $numberLine = OmrSheet::NUMBER_WIDTH + 0.5;
+                @endphp
+                <svg class="qb-omr-lines" aria-hidden="true" style="left: {{ $mm($column['x']) }}; top: {{ $mm(OmrSheet::BODY_TOP) }}" width="{{ $mm($column['width']) }}" height="{{ $mm($columnHeight) }}" viewBox="0 0 {{ round($column['width'], 3) }} {{ round($columnHeight, 3) }}">
+                    <rect class="qb-omr-lines-frame" x="0.175" y="0.175" width="{{ round($column['width'] - 0.35, 3) }}" height="{{ round($columnHeight - 0.35, 3) }}" />
+                    <line x1="0.35" y1="{{ $headLine }}" x2="{{ round($column['width'] - 0.35, 3) }}" y2="{{ $headLine }}" />
+                    <line x1="{{ $numberLine }}" y1="0.35" x2="{{ $numberLine }}" y2="{{ $headLine }}" />
+                </svg>
+                <div class="qb-omr-column" style="left: {{ $mm($column['x']) }}; top: {{ $mm(OmrSheet::BODY_TOP) }}; width: {{ $mm($column['width']) }}; height: {{ $mm($columnHeight) }}; --qb-omr-number-width: {{ $mm(OmrSheet::NUMBER_WIDTH) }}; --qb-omr-head: {{ $mm(OmrSheet::COLUMN_HEAD) }}">
                     <span class="qb-omr-column-head">{{ __('Q. no.') }}</span>
                     <span class="qb-omr-column-head">{{ __('Answer list') }}</span>
                 </div>
@@ -102,14 +118,38 @@
 
             {{-- The number grids: a column per digit, a box on top to write it in. --}}
             @foreach (OmrSheet::grids() as $key => $grid)
-                @php $gridLanguage = $languages[$key]; @endphp
+                @php
+                    $gridLanguage = $languages[$key];
+                    $gridHeight = round(OmrSheet::gridHeight($grid), 3);
+                    $stripWidth = round($grid['pitch'] + 0.3, 3);
+                    $titleLine = OmrSheet::GRID_TITLE + 0.15;
+                    $writeLine = OmrSheet::GRID_TITLE + OmrSheet::GRID_WRITE_ROW + 0.45;
+                @endphp
                 <div class="qb-omr-grid" data-omr-grid="{{ $key }}" lang="{{ $gridLanguage }}" @if ($key === 'roll') data-omr-roll @endif>
+                    {{-- On white, inside the lines around it: it hides the digit columns' lines that run up through it. --}}
                     <span class="qb-omr-grid-title @if ($key === 'roll') qb-omr-grid-title--roll @endif"
-                          style="left: {{ $mm($grid['x']) }}; top: {{ $mm($grid['y']) }}; width: {{ $mm($grid['columns'] * $grid['pitch'] + 0.3) }}; height: {{ $mm(OmrSheet::GRID_TITLE + 0.3) }}; --qb-omr-pitch: {{ $mm($grid['pitch']) }}">{{ __($grid['title'], [], $gridLanguage) }}</span>
+                          style="left: {{ $mm($grid['x'] + 0.3) }}; top: {{ $mm($grid['y'] + 0.3) }}; width: {{ $mm($grid['columns'] * $grid['pitch'] - 0.3) }}; height: {{ $mm(OmrSheet::GRID_TITLE - 0.3) }}; --qb-omr-pitch: {{ $mm($grid['pitch']) }}">{{ __($grid['title'], [], $gridLanguage) }}</span>
 
+                    {{--
+                        A digit's column draws its own part of the lines across (over the line between it and the
+                        next, where they overlap: parts that only met would leave a pale seam), and its right line
+                        from the top line to the bottom one (the first its left too; ending inside them, not darkening their edge) — so a roll number with fewer digits
+                        (print-settings.js hides the columns after them) still ends in a line, and the title's
+                        right side is the last shown column's line.
+                    --}}
                     @foreach (OmrSheet::gridColumns($grid) as $index => $circles)
                         <div @if ($key === 'roll') data-omr-roll-column="{{ $index }}" @endif>
-                            <span class="qb-omr-grid-strip" style="left: {{ $mm($grid['x'] + $index * $grid['pitch']) }}; top: {{ $mm($grid['y'] + OmrSheet::GRID_TITLE) }}; width: {{ $mm($grid['pitch'] + 0.3) }}; height: {{ $mm(OmrSheet::gridHeight($grid) - OmrSheet::GRID_TITLE) }}; --qb-omr-write: {{ $mm(OmrSheet::GRID_WRITE_ROW) }}"></span>
+                            <svg class="qb-omr-lines" aria-hidden="true" style="left: {{ $mm($grid['x'] + $index * $grid['pitch']) }}; top: {{ $mm($grid['y']) }}" width="{{ $mm($stripWidth) }}" height="{{ $mm($gridHeight) }}" viewBox="0 0 {{ $stripWidth }} {{ $gridHeight }}">
+                                <rect class="qb-omr-lines-write" x="0.3" y="{{ OmrSheet::GRID_TITLE + 0.3 }}" width="{{ round($grid['pitch'] - 0.3, 3) }}" height="{{ OmrSheet::GRID_WRITE_ROW }}" />
+                                <rect class="qb-omr-lines-circles" x="0.3" y="{{ $writeLine + 0.15 }}" width="{{ round($grid['pitch'] - 0.3, 3) }}" height="{{ round($gridHeight - $writeLine - 0.45, 3) }}" />
+                                @foreach ([0.15, $titleLine, $writeLine, $gridHeight - 0.15] as $lineY)
+                                    <line x1="0" y1="{{ round($lineY, 3) }}" x2="{{ $stripWidth }}" y2="{{ round($lineY, 3) }}" />
+                                @endforeach
+                                @if ($index === 0)
+                                    <line x1="0.15" y1="0.15" x2="0.15" y2="{{ $gridHeight - 0.15 }}" />
+                                @endif
+                                <line x1="{{ round($grid['pitch'] + 0.15, 3) }}" y1="0.15" x2="{{ round($grid['pitch'] + 0.15, 3) }}" y2="{{ $gridHeight - 0.15 }}" />
+                            </svg>
                             @foreach ($circles as $row => [$x, $y])
                                 @php $label = $gridLabel($grid, $gridLanguage, $row); @endphp
                                 {{-- The Bangla ০ already sits in the middle of its line (exam-print's .qb-omr-bubble). --}}

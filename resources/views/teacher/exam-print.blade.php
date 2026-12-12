@@ -279,20 +279,48 @@
             font-weight: 600;
         }
 
-        /* A question column: its head row, and a line between the numbers and the circles. */
+        /*
+         * The lines of the question columns and the number grids, in mm
+         * (exam-omr-sheet.blade.php says why not borders); the pink and the
+         * white of a digit's column are filled in it too.
+         */
+        .qb-omr-lines {
+            overflow: visible;
+        }
+
+        .qb-omr-lines line,
+        .qb-omr-lines rect {
+            fill: none;
+            stroke: #111827;
+            stroke-width: 0.3;
+        }
+
+        .qb-omr-lines .qb-omr-lines-frame {
+            stroke-width: 0.35;
+        }
+
+        .qb-omr-lines .qb-omr-lines-write,
+        .qb-omr-lines .qb-omr-lines-circles {
+            fill: #fff;
+            stroke: none;
+        }
+
+        .qb-omr-lines .qb-omr-lines-circles {
+            fill: var(--qb-omr-pink);
+        }
+
+        /* A question column's head row; its lines are in .qb-omr-lines (the border only keeps the heads inside them). */
         .qb-omr-column {
             display: grid;
             grid-template-columns: var(--qb-omr-number-width) 1fr;
-            grid-template-rows: var(--qb-omr-head);
-            border: 0.35mm solid #111827;
-            background: linear-gradient(#111827, #111827) no-repeat var(--qb-omr-number-width) 0 / 0.3mm 100%;
+            grid-template-rows: calc(var(--qb-omr-head) - 0.3mm);
+            border: 0.35mm solid transparent;
         }
 
         .qb-omr-column-head {
             display: flex;
             align-items: center;
             justify-content: center;
-            border-bottom: 0.3mm solid #111827;
             font-size: calc(3mm * var(--qb-omr-text));
             font-weight: 700;
             line-height: 1;
@@ -311,7 +339,8 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            border: 0.3mm solid #111827;
+            z-index: 1;
+            background: #fff;
             font-size: calc(3.4mm * var(--qb-omr-grid-text));
             font-weight: 700;
             line-height: 1;
@@ -319,7 +348,7 @@
         }
 
         .qb-omr-grid-title--roll {
-            width: calc(var(--qb-omr-roll-digits, {{ App\Support\OmrSheet::ROLL_DIGITS }}) * var(--qb-omr-pitch) + 0.3mm) !important;
+            width: calc(var(--qb-omr-roll-digits, {{ App\Support\OmrSheet::ROLL_DIGITS }}) * var(--qb-omr-pitch) - 0.3mm) !important;
         }
 
         /* "Set code" in two lines in its narrow box, clear of its sides. */
@@ -327,21 +356,6 @@
             padding: 0 0.6mm;
             font-size: calc(3mm * var(--qb-omr-grid-text));
             line-height: 1.05;
-        }
-
-        /* A digit's column: a box to write it in, then its circles on pink. */
-        .qb-omr-grid-strip {
-            border: 0.3mm solid #111827;
-            background: linear-gradient(#fff, #fff) no-repeat 0 0 / 100% var(--qb-omr-write), var(--qb-omr-pink);
-        }
-
-        .qb-omr-grid-strip::after {
-            content: '';
-            position: absolute;
-            top: var(--qb-omr-write);
-            right: 0;
-            left: 0;
-            border-top: 0.3mm solid #111827;
         }
 
         .qb-omr-box {
