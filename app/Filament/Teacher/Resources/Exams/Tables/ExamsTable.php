@@ -299,7 +299,14 @@ class ExamsTable
                 SubjectColumn::make()->alignCenter(),
                 TextColumn::make('title')->searchable(),
                 TextColumn::make('delivery_mode')->label(__('Exam mode'))->badge()->color('gray')->alignCenter(),
-                TextColumn::make('status')->badge()->alignCenter(),
+                // A scheduled exam is published but not open yet.
+                TextColumn::make('status')
+                    ->badge()
+                    ->alignCenter()
+                    ->formatStateUsing(fn (ExamStatus $state, Exam $record): ?string => $record->isScheduled() ? __('Scheduled') : $state->getLabel())
+                    ->color(fn (Exam $record): ?string => $record->isScheduled() ? 'info' : null)
+                    ->icon(fn (Exam $record): ?string => $record->isScheduled() ? 'heroicon-m-clock' : null)
+                    ->tooltip(fn (Exam $record): ?string => $record->scheduledStartMessage()),
                 TextColumn::make('total_marks')->alignCenter(),
                 TextColumn::make('questions_count')
                     ->label(__('Questions'))
@@ -346,18 +353,33 @@ class ExamsTable
                 self::resultsAction(),
                 self::copyShareLinkAction(),
                 ActionGroup::make([
+                    // Publish now, or at a set time (the link is made now and
+                    // opens by itself then); on a scheduled exam the same
+                    // button moves that time or opens it at once.
                     Action::make('publish')
-                        ->label(__('Publish'))
+                        ->label(fn (Exam $record) => $record->isScheduled() ? __('Change start time') : __('Publish'))
                         ->color('success')
-                        ->icon('heroicon-o-globe-alt')
-                        ->visible(fn (Exam $record) => $record->status === ExamStatus::Draft && $record->delivery_mode->includesOnline())
-                        ->requiresConfirmation()
+                        ->icon(fn (Exam $record) => $record->isScheduled() ? 'heroicon-o-clock' : 'heroicon-o-globe-alt')
+                        ->visible(fn (Exam $record) => ($record->status === ExamStatus::Draft || $record->isScheduled()) && $record->delivery_mode->includesOnline())
+                        ->modalHeading(fn (Exam $record) => $record->isScheduled() ? __('Change start time') : __('Publish exam'))
+                        ->modalDescription(__('Leave the start time empty to open the exam right away. With a time, the link is ready to share now but students can start only from then.'))
+                        ->modalSubmitActionLabel(fn (Exam $record) => $record->isScheduled() ? __('Save') : __('Publish'))
+                        ->fillForm(fn (Exam $record): array => ['start_time' => $record->scheduledStart()])
+                        ->schema([
+                            FutureDateTimePicker::make('start_time')->label(__('Exam starts at')),
+                        ])
                         ->authorize('publish')
-                        ->action(function (Exam $record) {
-                            $record->recalculateTotalMarks();
-                            $record->publish();
+                        ->action(function (Exam $record, array $data, Action $action) {
+                            $published = self::rescueStaticallyWithNotification(function () use ($record, $data): bool {
+                                $record->recalculateTotalMarks();
+                                $record->publish(FutureDateTimePicker::parse($data['start_time'] ?? null));
 
-                            Notification::make()->title(__('Exam published'))->success()->send();
+                                return true;
+                            }, $action);
+
+                            if ($published) {
+                                Notification::make()->title($record->scheduledStartMessage() ?? __('Exam published'))->success()->send();
+                            }
                         }),
                     // A School's exam: its MCQ marks — online or from scanned
                     // OMR sheets — into the school management software's
@@ -383,10 +405,19 @@ class ExamsTable
                             FutureDateTimePicker::make('link_expires_at')->label(__('Exam ends at')),
                         ])
                         ->authorize('update')
-                        ->action(function (Exam $record, array $data) {
+                        ->action(function (Exam $record, array $data, Action $action) {
                             $endsAt = FutureDateTimePicker::parse($data['link_expires_at'] ?? null);
 
-                            $record->closeLinkAt($endsAt);
+                            // Not before a scheduled start.
+                            $saved = self::rescueStaticallyWithNotification(function () use ($record, $endsAt): bool {
+                                $record->closeLinkAt($endsAt);
+
+                                return true;
+                            }, $action);
+
+                            if (! $saved) {
+                                return;
+                            }
 
                             Notification::make()
                                 ->title($endsAt

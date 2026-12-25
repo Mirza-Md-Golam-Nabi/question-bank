@@ -468,6 +468,7 @@ livewire(ListUsers::class)
 - Guest route Filament panel-এর বাইরে, plain Laravel/Livewire route — কারণ unauthenticated (Google OAuth guard-এর সাথে মিশবে না)।
 - Guest submission route-এ **rate limiting বাধ্যতামূলক** (spam/multiple-attempt ঠেকাতে)।
 - **Teacher-এর exam-এ জমা দেওয়ার পর student শুধু স্কোর দেখে** — প্রশ্ন, অপশন বা সঠিক উত্তর কিছুই না। নইলে খালি খাতা জমা দিয়ে উত্তরপত্র জেনে নিয়ে আবার পরীক্ষা দেওয়া যায় (Guest-এর শুধু আরেকটা নাম লাগে)। Teacher "উত্তর প্রকাশ করুন" চাপলে (`exams.answers_released_at`), অথবা Teacher-এর ঠিক করে দেওয়া সময় এলে (`exams.answers_release_at`) তবেই অপশনসহ সঠিক উত্তর ও নিজের উত্তর দেখা যায়। নির্ধারিত সময়ের জন্য কোনো cron/scheduled job নেই — ফলাফল দেখানোর মুহূর্তে সময়টা মিলিয়ে দেখা হয় (subscription লিমিটের মতোই)। এই সিদ্ধান্ত শুধু `Exam::showsAnswersToStudents()`-এ থাকবে; Self-practice exam-এ উত্তর সাথে সাথেই দেখায় (নিজের exam, ফাঁস হওয়ার কেউ নেই)।
+- **শিডিউল করে প্রকাশ:** Teacher/School পরীক্ষা এখনই অথবা নির্দিষ্ট সময়ে প্রকাশ করতে পারেন (`exams.start_time`)। নির্দিষ্ট সময় দিলে লিংক সাথে সাথে তৈরি ও শেয়ারযোগ্য, কিন্তু সেই সময়ের আগে কেউ ঢুকতে পারে না ("এই পরীক্ষা শুরু হবে …"); সময় বদলানো বা এখনই চালু করা যায়; শুরু সবসময় শেষের সময়ের আগে। কোনো cron/job নেই — লিংক খোলার মুহূর্তে হিসাব। নিয়ম শুধু `Exam::publish()`, `isScheduled()` ও `isAcceptingAttempts()`-এ (পরীক্ষায় ঢোকার সব পথ শেষেরটা দিয়েই যায়)।
 - **Guest-এর পরিচয় = নাম + ফোন/ইমেইল** (`guest_contact` তাই বাধ্যতামূলক, normalize করে স্টোর হয়)। কোনো একাউন্ট না থাকায় Guest পরে শেয়ার-লিংকে ফিরে এই দুটো দিয়েই নিজের ফলাফল খোঁজে (`ExamAttempt::findGuestResult()`) — লিংক বন্ধ হয়ে গেলেও। একই পরিচয়ে একাধিকবার পরীক্ষা দিলে **প্রথম attempt-টাই** দেখানো হয়। এই lookup route-ও rate-limited।
 
 ### ৯. Self-Practice Exam — দুই মোডই বাধ্যতামূলক
@@ -692,7 +693,8 @@ CLAUDE.md
 3. **Blade-এ একই ব্লক দুইবার দেখা গেলেই সেটা component** (`resources/views/components/`) বা partial হবে — Guest পেজ (plain HTML) আর Filament পেজ দুটোই একই component ব্যবহার করবে।
 4. **Tailwind-এর লম্বা class-স্ট্রিং বারবার কপি করবেন না।** বারবার লাগা স্টাইল `resources/css/question-display.css`-এ একটা `qb-*` ক্লাস হবে (এই ফাইল `app.css` ও Filament theme দুই bundle-এই যায়)। রঙ/gradient-এর তালিকা PHP-তে এক জায়গায় (পুরো ক্লাস-নাম literal হিসেবে, কারণ Tailwind জোড়া-লাগানো নাম ধরতে পারে না)।
 5. **ব্যবসায়িক নিয়ম সবসময় Model/Service-এ একটাই মেথডে** — controller, Livewire page আর Blade শুধু সেটা ডাকবে, নিজে শর্ত লিখবে না।
-6. **ব্যতিক্রম:** Filament-এর ঘোষণামূলক কনফিগ যেখানে প্রতিটা লাইনই আলাদা তথ্য (যেমন একটা resource-এর কলামের তালিকা) সেটা ডুপ্লিকেট না। টেস্টে পড়ার সুবিধার জন্য সেটআপ পুনরাবৃত্তি চলতে পারে।
+6. **নতুন শেয়ার করা অংশ বানালে নিচের টেবিলে যোগ করুন** — একই কাজের অংশ হিসেবে, যাতে পরের জন খুঁজে পান ও আবার না লেখেন। নতুন ফিচার একটা নিয়মের ওপর দাঁড়ালে সেটা বিদ্যমান মেথডে বসান (যেমন শিডিউল করে প্রকাশ `isAcceptingAttempts()`-এ), প্রতিটা controller/page-এ আলাদা শর্ত না।
+7. **ব্যতিক্রম:** Filament-এর ঘোষণামূলক কনফিগ যেখানে প্রতিটা লাইনই আলাদা তথ্য (যেমন একটা resource-এর কলামের তালিকা) সেটা ডুপ্লিকেট না। টেস্টে পড়ার সুবিধার জন্য সেটআপ পুনরাবৃত্তি চলতে পারে।
 
 **শেয়ার করা অংশগুলো (নতুন কপি না বানিয়ে এগুলোই ব্যবহার করুন):**
 
@@ -773,6 +775,8 @@ CLAUDE.md
 | গাইড: কে দেখে, ভাষা, ভিডিও; "সাহায্য" পেজ; পেজের "কীভাবে করবেন?"; "শুরু করুন" | `Models\Guide`, `Enums\GuidePage`, `Support\Pages\HelpCenter`, `<x-guides.content>`, `<x-guides.page-help>`, `App\Services\OnboardingChecklist` |
 | Admin-এর প্রশ্ন রিভিউ: সারির, একসাথে অনেক (ডুপ্লিকেট বাদ), "দেখুন" জানালা থেকে ও পরের pending প্রশ্ন | `Support\QuestionReviewActions` |
 | শেয়ার-লিংকের exam খোঁজা, লিংক সচল কি না | `Exam::findPublishedByShareToken()`, `isAcceptingAttempts()` |
+| পরীক্ষা এখনই/নির্দিষ্ট সময়ে প্রকাশ, শুরু হয়েছে কি না, "শুরু হবে …" বার্তা; বাটন | `Exam::publish()`, `isScheduled()`, `scheduledStart()`, `scheduledStartMessage()`; বাটন `ExamsTable`-এর `publish` অ্যাকশন |
+| ভবিষ্যতের তারিখ-সময়ের ঘর (পরীক্ষার শুরু/শেষ, উত্তর প্রকাশ) | `Support\FutureDateTimePicker` (`make()`, `parse()`) |
 | একটা শ্রেণির subject-এর approved প্রশ্ন | `Question::scopeOfClassSubject()`, `approvedOptionsForClassSubject()` |
 | পড়ার জন্য প্রশ্ন দেখানো (অপশন/CQ অংশ) | `filament.support.questions.question-body`, `Support\QuestionDisplay` |
 | প্রশ্ন/উদ্দীপক/অপশন/CQ অংশের ছবি (সব জায়গায়, সীমিত আকারে) | `<x-question-image :path>` (`option` দিলে ছোট) |

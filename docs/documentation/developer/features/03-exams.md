@@ -62,7 +62,9 @@
 | `delivery_mode` | `online` / `offline` / `both` |
 | `subject_id`, `class_subject_id` (nullable) | পুরনো পরীক্ষায় `class_subject_id` ফাঁকা থাকতে পারে; নতুন self-practice-এও এখন থাকে। ভর্তি পরীক্ষার পেপারের পরীক্ষায় দুটোই ফাঁকা |
 | `board_question_paper_id` (nullable) → `board_question_papers` | পুরো একটা বিগত সালের প্রশ্নপত্র - তখন প্রশ্ন `exam_questions`-এ না, পেপারের নিজের; পেপার মোছা যায় না (restrict) |
-| `duration_minutes`, `start_time`, `end_time` | |
+| `duration_minutes` | |
+| `start_time` (nullable) | শিডিউল করে প্রকাশ করা পরীক্ষার শুরুর সময় - এর আগে লিংক কাউকে ঢুকতে দেয় না; ফাঁকা = প্রকাশের সাথে সাথে চালু (`Exam::publish()`, `isScheduled()` - নিচে "শিডিউল করে প্রকাশ") |
+| `end_time` | ব্যবহার হয় না (শেষের সময় `link_expires_at`) |
 | `total_marks` | অনলাইনে নেওয়া পরীক্ষায় শুধু অনলাইনের প্রশ্নগুলোর; `recalculateTotalMarks()` বসায় |
 | `mcq_marks` (nullable) | শুধু-প্রিন্ট পরীক্ষার MCQ-র নম্বর - স্ক্যান করা OMR খাতা যার মধ্যে নম্বর পায় (`total_marks`-এ CQ-ও থাকে); অন্য পরীক্ষায় ফাঁকা = `total_marks`। পড়া `Exam::scoredMarks()` / `SCORED_MARKS_SQL` |
 | `answer_key` (json, nullable) | শুধু OMR চেকের (`exam_type = omr_check`) উত্তরমালা: `{options, marks, answers: [০ = প্রথম অপশন, …]}`; সাধারণ OMR শীটের (`blank_omr_sheet`) শুধু `{options, questions}` - `Exam::answerKey()`, তা থেকে প্রশ্ন `answerKeyQuestions()` ([04-omr.md](04-omr.md#৪৩-omr-চেক-প্রশ্ন-ছাড়া-শুধু-উত্তরমালা)) |
@@ -171,9 +173,10 @@ CLAUDE.md নিয়ম ১০.১৩। যে প্রশ্নগুলো
 
 | কাজ | কী করে |
 |---|---|
-| Publish | status `published` করে; প্রথমবার ৩২ অক্ষরের `share_token` তৈরি হয় |
+| Publish | status `published` করে; প্রথমবার ৩২ অক্ষরের `share_token` তৈরি হয়। জানালায় ঐচ্ছিক **শুরুর সময়** (নিচে "শিডিউল করে প্রকাশ") |
+| Change start time | নির্ধারিত (scheduled) পরীক্ষায় একই বাটন: সময় বদলায়, ফাঁকা রাখলে এখনই চালু |
 | Copy share link | লিংক কপি |
-| Set end time | `link_expires_at` - এর পর লিংক নতুন attempt নেয় না |
+| Set end time | `link_expires_at` - এর পর লিংক নতুন attempt নেয় না; নির্ধারিত শুরুর আগে হতে পারে না |
 | View questions | পরীক্ষার সব প্রশ্ন একটা জানালায় - ছবি, উদ্দীপক, সঠিক উত্তর ও ব্যাখ্যাসহ; যেকোনো ধরনের পরীক্ষায় (অনলাইন পরীক্ষার প্রিন্ট নেই বলে এটাই দেখার পথ); Dashboard-এর "সাম্প্রতিক পরীক্ষা"-তেও। লেখা `filament.support.questions.question-list` (বিগত সালের প্রশ্নপত্র পড়ার জানালাও এটাই) |
 | Results | ফলাফল-তালিকা |
 | Release answers / Schedule answers / Hide answers | উত্তর প্রকাশ (নিচে) |
@@ -181,6 +184,12 @@ CLAUDE.md নিয়ম ১০.১৩। যে প্রশ্নগুলো
 | Edit questions | প্রশ্ন বাছাই পেজে |
 | Save as a question set | পরীক্ষার প্রশ্ন প্রশ্নসেটে (ওপরে; শুধু Teacher) |
 | Cancel exam | ওপরে |
+
+### শিডিউল করে প্রকাশ
+
+Publish-এর জানালায় শুরুর সময় দিলে পরীক্ষা সাথে সাথে `published` হয় ও লিংক তৈরি হয় (আগে থেকে শেয়ার করা যায়), কিন্তু সেই সময়ের আগে কেউ শুরু করতে পারে না - লিংক খুললে "এই পরীক্ষা শুরু হবে …" দেখায়। সময়টা `exams.start_time`-এ; ফাঁকা বা পার হয়ে যাওয়া সময় মানে এখনই চালু। তালিকায় status "নির্ধারিত" (ঘড়ির আইকন, tooltip-এ সময়)। শুরুর সময় শেষের সময়ের (`link_expires_at`) আগে হতে হয় - দুই দিক থেকেই আটকায়।
+
+উত্তর প্রকাশের মতোই কোনো cron/job নেই: লিংক খোলার মুহূর্তে সময় মিলিয়ে দেখা হয়। পরীক্ষায় ঢোকার সব পথ (Guest, লগইন করা Student, School-এর ফর্ম, Student প্যানেলের "পরীক্ষায় যোগ দিন") `Exam::isAcceptingAttempts()` দিয়ে যায়, তাই নিয়মটা শুধু সেখানে আর `Exam::isScheduled()`/`publish()`-এ; বার্তা `Exam::scheduledStartMessage()`। টেস্ট: `tests/Feature/ExamScheduledPublishTest.php`।
 
 ## ৩.৯ শেয়ার-লিংক: Login অথবা Guest
 

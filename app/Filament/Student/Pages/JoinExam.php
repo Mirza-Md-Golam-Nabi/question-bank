@@ -59,7 +59,7 @@ class JoinExam extends Page implements HasSchemas
         $exam = Exam::findPublishedByShareToken($shareToken);
 
         if (! $exam?->isAcceptingAttempts()) {
-            Notification::make()->title(__('This exam link is not active.'))->danger()->send();
+            Notification::make()->title($exam?->scheduledStartMessage() ?? __('This exam link is not active.'))->danger()->send();
 
             return;
         }

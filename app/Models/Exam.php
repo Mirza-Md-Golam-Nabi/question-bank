@@ -6,6 +6,7 @@ use App\Enums\ExamDeliveryMode;
 use App\Enums\ExamStatus;
 use App\Enums\ExamType;
 use App\Enums\GenerationMode;
+use App\Enums\Locale;
 use App\Enums\NoAnswerMarking;
 use App\Enums\OmrIdentity;
 use App\Enums\QuestionType;
@@ -421,13 +422,11 @@ class Exam extends Model
      */
     public function closeLinkAt(?CarbonInterface $endsAt): void
     {
+        self::ensureOpensBeforeItCloses($this->scheduledStart(), $endsAt);
+
         $this->forceFill(['link_expires_at' => $endsAt])->save();
     }
 
-    /**
-     * Whether the share link can still be used to start an attempt: not
-     * switched off by the teacher and not past its expiry.
-     */
     /**
      * Whether as many people have started the exam as the teacher's plan
      * lets sit it — no one new may start then; those already in still can
@@ -438,11 +437,63 @@ class Exam extends Model
         return $this->max_participants !== null && $this->attempts()->count() >= $this->max_participants;
     }
 
+    /**
+     * Whether the share link can be used to start an attempt right now:
+     * published, its scheduled start reached, not switched off by the
+     * teacher and not past its end. Every way into an exam asks this.
+     */
     public function isAcceptingAttempts(): bool
     {
         return $this->status === ExamStatus::Published
+            && ! $this->isScheduled()
             && $this->is_link_active
             && ! ($this->link_expires_at && $this->link_expires_at->isPast());
+    }
+
+    /**
+     * Published with a start time still ahead: the link already exists and
+     * can be shared, but takes no one until then. Like the answer release,
+     * checked whenever the link is opened rather than flipped by a job.
+     */
+    public function isScheduled(): bool
+    {
+        return $this->status === ExamStatus::Published
+            && $this->start_time !== null
+            && $this->start_time->isFuture();
+    }
+
+    /**
+     * The start time still ahead, or null when the exam opens on publishing
+     * (or that time has come).
+     */
+    public function scheduledStart(): ?CarbonInterface
+    {
+        return $this->start_time?->isFuture() ? $this->start_time : null;
+    }
+
+    /**
+     * "This exam starts on …" for a scheduled exam, in the viewer's
+     * language and digits — shown on the share link and to the teacher.
+     */
+    public function scheduledStartMessage(): ?string
+    {
+        if (! $this->isScheduled()) {
+            return null;
+        }
+
+        return __('This exam starts on :time', [
+            'time' => Locale::current()->writeDigits($this->start_time->translatedFormat('j M Y, g:i A')),
+        ]);
+    }
+
+    /**
+     * @throws ValidationException when the exam would end before it starts — its link would never open
+     */
+    private static function ensureOpensBeforeItCloses(?CarbonInterface $opensAt, ?CarbonInterface $closesAt): void
+    {
+        if ($opensAt && $closesAt && $closesAt->lessThanOrEqualTo($opensAt)) {
+            throw ValidationException::withMessages(['start_time' => __('The exam must start before it ends.')]);
+        }
     }
 
     /**
@@ -623,10 +674,23 @@ class Exam extends Model
         });
     }
 
-    public function publish(): void
+    /**
+     * Publishes the exam — at once, or (with `$opensAt` ahead) scheduled:
+     * the share link is made now so it can be passed on, but takes attempts
+     * only from `$opensAt`. Calling it again on a scheduled exam moves its
+     * start, or with null opens it now.
+     *
+     * @throws ValidationException when the exam would end before it starts
+     */
+    public function publish(?CarbonInterface $opensAt = null): void
     {
+        $opensAt = $opensAt?->isFuture() ? $opensAt : null;
+
+        self::ensureOpensBeforeItCloses($opensAt, $this->link_expires_at);
+
         $this->forceFill([
             'status' => ExamStatus::Published,
+            'start_time' => $opensAt,
             'share_token' => $this->share_token ?? ($this->exam_type === ExamType::TeacherExam ? Str::random(32) : null),
         ])->save();
     }

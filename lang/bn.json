@@ -1958,5 +1958,13 @@
     "Edit OMR sheet": "OMR শীট এডিট করুন",
     "Changing the number of questions or options changes the sheet: copies printed before can no longer be scanned. The heading can be changed freely.": "প্রশ্ন বা অপশনের সংখ্যা বদলালে শীট বদলে যায়: আগে ছাপা কপি আর স্ক্যান হবে না। হেডিং যখন খুশি বদলানো যায়।",
     "Copies of this sheet already printed can no longer be scanned on an OMR check.": "এই শীটের আগে ছাপা কপি আর কোনো OMR চেকে স্ক্যান হবে না।",
-    "Students can also fill in one of your blank OMR sheets — it is scanned here too, if it has at least as many questions and options as this check.": "ছাত্ররা আপনার তৈরি সাধারণ OMR শীটেও উত্তর দিতে পারে — শীটে এই চেকের সমান বা বেশি প্রশ্ন ও অপশন থাকলে সেটাও এখানে স্ক্যান হয়।"
+    "Students can also fill in one of your blank OMR sheets — it is scanned here too, if it has at least as many questions and options as this check.": "ছাত্ররা আপনার তৈরি সাধারণ OMR শীটেও উত্তর দিতে পারে — শীটে এই চেকের সমান বা বেশি প্রশ্ন ও অপশন থাকলে সেটাও এখানে স্ক্যান হয়।",
+    "Publish exam": "পরীক্ষা প্রকাশ করুন",
+    "Change start time": "শুরুর সময় বদলান",
+    "Exam starts at": "পরীক্ষা শুরু হবে",
+    "Leave the start time empty to open the exam right away. With a time, the link is ready to share now but students can start only from then.": "শুরুর সময় ফাঁকা রাখলে পরীক্ষা এখনই চালু হবে। সময় দিলে লিংক এখনই শেয়ার করা যাবে, কিন্তু ছাত্ররা সেই সময় থেকে শুরু করতে পারবে।",
+    "This exam starts on :time": "এই পরীক্ষা শুরু হবে :time-এ",
+    "The exam must start before it ends.": "পরীক্ষা শেষ হওয়ার সময়ের আগে শুরু হতে হবে।",
+    "Scheduled": "নির্ধারিত",
+    "Open this link again at that time to start the exam.": "পরীক্ষা দিতে সেই সময়ে এই লিংকটি আবার খুলুন।"
 }
