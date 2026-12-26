@@ -451,7 +451,10 @@ Laravel ও প্যাকেজের নিজস্ব টেবিল (আ�
 
 ### Deploy
 
-`deploy.sh` (cPanel): `git pull` → `composer install` → maintenance mode → `migrate --force` → cache পরিষ্কার ও পুনর্গঠন → queue restart → maintenance mode বন্ধ।
+`deploy.sh` একটাই ফাইল, যেখানে চলে সেই অনুযায়ী কাজ করে (cPanel-এর PHP 8.3 `/opt/cpanel/ea-php83/...` থাকলে সার্ভার, নইলে নিজের কম্পিউটার):
+
+- **নিজের কম্পিউটারে** (Git Bash-এ ডাবল-ক্লিক, বা `bash deploy.sh live|test|both`; কিছু না দিলে জিজ্ঞেস করে): `dev` branch-এ, সব commit ও push করা, আর GitHub-এর চেয়ে পিছিয়ে নেই কিনা যাচাই → `npm run build` → `public/build` zip → SSH-এ (`nextfusi@nextfusion.top`, port 41) আপলোড করে `~/<domain>/public/build`-এ বসানো (`manifest.json` না থাকলে পুরনোটা অক্ষত) → সেখানে `deploy.sh` চালানো। সাইট: লাইভ `qbank.nextfusion.top`, টেস্ট `qbank-test.nextfusion.top`; "দুটোই" দিলে আগে টেস্ট, টেস্ট ব্যর্থ হলে লাইভে যায় না। Next Fusion-এর `nextfusion.top.sh`-এর একই ধাঁচ।
+- **সার্ভারে:** `git pull` → `composer install` → maintenance mode → `migrate --force` → cache পরিষ্কার ও পুনর্গঠন → queue restart → maintenance mode বন্ধ।
 
 #### Cron (queue চালানোর জন্য, একবার বসাতে হয়)
 
@@ -478,12 +481,7 @@ php artisan db:seed --class=SubscriptionPlanSeeder --force
 
 #### যা `deploy.sh` করে না
 
-**Frontend build।** `public/build` Git-এ যায় না, আর স্ক্রিপ্ট `npm run build` চালায় না। তাই `resources/css` বা `resources/js`-এ কিছু বদলালে:
-
-1. লোকালে `npm run build`।
-2. পুরো `public/build` ফোল্ডার সার্ভারের একই জায়গায় আপলোড (পুরনোটা মুছে, `manifest.json`-সহ)।
-
-না করলে লাইভে পুরনো CSS/JS চলবে। এটা একবার ঘটেছে: JSON ইমপোর্টের modal লোকালে ঠিক ছিল (কারণ `npm run dev` চলছিল), লাইভে ভাঙা।
+**সার্ভারে হাতে চালালে frontend build।** `public/build` Git-এ যায় না। নিজের কম্পিউটার থেকে `deploy.sh` চালালে build নিজে থেকেই যায়; কিন্তু সার্ভারে SSH-এ সরাসরি `bash deploy.sh` চালালে শুধু কোড বদলায়, পুরনো CSS/JS থেকে যায়। এটা একবার ঘটেছে: JSON ইমপোর্টের modal লোকালে ঠিক ছিল (কারণ `npm run dev` চলছিল), লাইভে ভাঙা। তাই `resources/css` বা `resources/js` বদলালে সবসময় নিজের কম্পিউটার থেকে deploy করুন।
 
 #### Deploy-এর আগে দেখে নিন
 
